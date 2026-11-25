@@ -4,11 +4,12 @@ import {
 } from '../ui.js';
 import { icons } from '../icons.js';
 import { seoSection } from '../seo-tiles.js';
+import { loadSialkotCard } from '../sialkot.js';
 
 // Compliance risk = how much extra labeling / safety / regulation the product usually brings.
 // It is our own editorial guidance — rules differ by country, so always check yours. Not legal advice.
 // Sialkot (Pakistan) is known for leather goods, sports goods, grooming tools & cutlery, and badges — shown first.
-const SIALKOT = [
+export const SIALKOT = [
   { group: '🇵🇰 Sialkot — leather goods', sialkot: true, items: [
     ['Personalized leather wallets', 'personalized leather wallet men', 'low', 'Sialkot’s core craft. State the leather type honestly (full-grain, top-grain, genuine).'],
     ['Leather keychains', 'leather keychain personalized', 'low', 'Small, fast, low shipping cost — a good first product.'],
@@ -56,7 +57,7 @@ const SIALKOT_TIPS = [
   ['Photos of the real product', 'Use photos of your actual items and workshop. Don’t use AI-generated product images that look different from what ships.'],
 ];
 
-const NICHES = [
+export const NICHES = [
   { group: 'Jewelry', items: [
     ['Polymer clay earrings', 'polymer clay earrings', 'low', 'Use nickel-free hooks. No “healing” or medical claims.'],
     ['Beaded bracelets', 'beaded bracelet handmade', 'low', 'Avoid claims that stones heal or cure anything.'],
@@ -182,7 +183,7 @@ function rulesCard(extra = '') {
     <p>Re-check <a href="https://www.etsy.com/legal/creativity-standards" target="_blank" rel="noopener">Etsy’s Creativity Standards ↗</a> — rules change.</p></div></div>
     ${extra}
     <ol class="stack" style="gap:10px;padding-left:20px;margin:0">${RULES.map(([t, d]) => `<li><b>${esc(t)}.</b> <span class="muted">${esc(d)}</span></li>`).join('')}</ol>
-    <div class="row" style="margin-top:14px"><a class="btn secondary sm" href="#/pricing">Price my product</a><a class="btn secondary sm" href="#/policy">Check a listing</a><a class="btn secondary sm" href="#/studio?p=hangtag">Packaging &amp; labels</a></div></div>`;
+    <div class="row" style="margin-top:14px"><a class="btn secondary sm" href="#/pricing">Price my product</a><a class="btn secondary sm" href="#/calendar?type=handmade">Handmade seasonal calendar</a><a class="btn secondary sm" href="#/one-shop">Sell digital too</a><a class="btn secondary sm" href="#/policy">Check a listing</a><a class="btn secondary sm" href="#/studio?p=hangtag">Packaging &amp; labels</a></div></div>`;
 }
 
 function nicheFor(q) {
@@ -261,6 +262,8 @@ function renderResults(out, data, ctx) {
       ${data.brands ? tile('Brand names in listings', pct(data.brands.share), data.brands.top.length ? `most common: ${esc(data.brands.top.slice(0, 3).map((b) => b.term).join(', '))}` : 'none found', { info: 'Share of top handmade listings whose title or tags use a protected brand, team or character name. An unbranded seller cannot use those words — win with generic, descriptive keywords instead.' }) : ''}
     </div>
 
+    <div id="hm-sialkot"></div>
+
     ${seoSection(data.seo, n)}
 
     ${niche?.sialkot ? sialkotCard() : ''}
@@ -276,6 +279,7 @@ function renderResults(out, data, ctx) {
     <div class="card"><div class="card-head"><div><h3>Handmade listings</h3><p>Click “tags” to see each listing’s 13 tags</p></div><button class="btn secondary sm" data-act="copy13">Copy top 13 tags</button></div><div id="hm-table"></div></div>
     <p class="muted small">Data: official Etsy Open API v3 · generated ${new Date(data.generated_at).toLocaleString()} · cached for up to 1 hour.</p>`;
 
+  loadSialkotCard($('#hm-sialkot', out), q, 'handmade', ctx.alive);
   dataTable($('#hm-table', out), { columns: listingColumns(), rows: data.listings, sortKey: 'rank', sortDir: 'asc', filterKeys: ['title', 'shop_name', 'tags'], csvName: `etsy-handmade-${q.replace(/\W+/g, '-')}.csv`, expand: tagsExpand });
 
   out.addEventListener('click', (e) => {

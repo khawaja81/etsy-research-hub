@@ -6,6 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 // Same rules the browser uses — keeps trademarked / risky market terms out of the prompt entirely.
 import { EtsyPolicy } from '../public/js/builder/policy.js';
+import { SYSTEM as PRODUCT_SYSTEM, SCHEMA as PRODUCT_SCHEMA, userPrompt as productPrompt, normalizeDraft } from '../public/js/ai-product.js';
 
 const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
 // Newest free-tier Flash model first; the older one is a fallback if the first is unavailable or rate-limited.
@@ -151,14 +152,27 @@ ${avoid ? `\nTitles from the seller's earlier listings (do NOT reuse or closely 
   return provider === 'gemini' ? writeWithGemini(content) : writeWithClaude(content);
 }
 
+// AI Product Maker: drafts the words of a printable from the seller's own direction.
+// The banned-content check (patterns, recipes, how-to guides…) happens in the route before this is called.
+export async function writeProduct(input) {
+  const provider = aiProvider();
+  if (!provider) throw new AiError('AI is not set up. Add a free GEMINI_API_KEY (or ANTHROPIC_API_KEY) to the environment.', 503, 'AI_NOT_CONFIGURED');
+  const content = productPrompt(input);
+  const raw = provider === 'gemini' ? await writeWithGemini(content, PRODUCT_SYSTEM, PRODUCT_SCHEMA) : await writeWithClaude(content, PRODUCT_SYSTEM, PRODUCT_SCHEMA);
+  return normalizeDraft(raw);
+}
+
 // ---------- Google Gemini (free tier) — REST generateContent, no extra package ----------
 
-const GEMINI_SCHEMA = (() => {
-  const { additionalProperties, ...rest } = SCHEMA; // Gemini's schema subset doesn't need it
-  return rest;
-})();
+// Gemini's schema subset doesn't need additionalProperties (at any depth).
+const geminiSchema = (node) => {
+  if (Array.isArray(node)) return node.map(geminiSchema);
+  if (!node || typeof node !== 'object') return node;
+  const { additionalProperties, ...rest } = node;
+  return Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, geminiSchema(v)]));
+};
 
-async function geminiOnce(model, content) {
+async function geminiOnce(model, content, system, schema) {
   let res;
   try {
     const base = (process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
@@ -166,9 +180,9 @@ async function geminiOnce(model, content) {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey() },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: content }] }],
-        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: GEMINI_SCHEMA, maxOutputTokens: 16000 },
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: geminiSchema(schema), maxOutputTokens: 16000 },
       }),
       signal: AbortSignal.timeout(90000),
     });
@@ -199,11 +213,11 @@ async function geminiOnce(model, content) {
   }
 }
 
-async function writeWithGemini(content) {
+async function writeWithGemini(content, system = SYSTEM_PROMPT, schema = SCHEMA) {
   let lastErr;
   for (const model of GEMINI_MODELS) {
     try {
-      return await geminiOnce(model, content);
+      return await geminiOnce(model, content, system, schema);
     } catch (err) {
       lastErr = err;
       // try the fallback model only when this one is missing or rate-limited
@@ -215,7 +229,7 @@ async function writeWithGemini(content) {
 
 // ---------- Anthropic Claude (paid) ----------
 
-async function writeWithClaude(content) {
+async function writeWithClaude(content, system = SYSTEM_PROMPT, schema = SCHEMA) {
   let response;
   try {
     response = await getClient().beta.messages.create({
@@ -223,8 +237,8 @@ async function writeWithClaude(content) {
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
-      system: SYSTEM_PROMPT,
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
+      system,
       messages: [{ role: 'user', content }],
     });
   } catch (err) {

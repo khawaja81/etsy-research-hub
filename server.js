@@ -10,7 +10,9 @@ import { EbayError } from './src/ebay.js';
 import { mountAuthRoutes, requireLogin, requireAdmin } from './src/auth.js';
 import { getUsdRates } from './src/fx.js';
 import { suggest, MODIFIERS } from './src/suggest.js';
-import { writeListing, isAiConfigured, aiModel, aiProvider, AiError } from './src/listing-ai.js';
+import { writeListing, writeProduct, isAiConfigured, aiModel, aiProvider, AiError } from './src/listing-ai.js';
+import { bannedReason, cleanInput as cleanProductInput } from './public/js/ai-product.js';
+import { shopHealth } from './src/shop-health.js';
 import { EtsyPolicy } from './public/js/builder/policy.js';
 import {
   normalizeListing,
@@ -278,6 +280,78 @@ app.get(
   })
 );
 
+// Winner Finder: one search call per idea (no extra lookups), scored for how realistic it is for a NEW shop
+// to get traction: buyer interest, crowding, whether young listings are already winning, how spread out
+// the top shops are, and how much the niche leans on brand names an unbranded seller cannot use.
+app.get(
+  '/api/scout',
+  wrap(async (req, res) => {
+    const params = searchParams(req.query);
+    if (!params.keywords) return res.status(400).json({ error: 'Enter a keyword', code: 'BAD_REQUEST' });
+    const type = ['handmade', 'digital'].includes(req.query.type) ? req.query.type : 'any';
+    const query_used = type === 'digital' && !DIGITAL_WORDS.test(params.keywords) ? `${params.keywords} digital download`.slice(0, 200) : params.keywords;
+    // limit=100 so the call shares cache with keyword analysis / rank checks
+    const body = await etsy.searchListings({ ...params, keywords: query_used, limit: 100, offset: 0 });
+    const rates = await getUsdRates();
+    const all = (body.results || []).map((l, i) => normalizeListing(l, { rates, rank: i + 1 }));
+    const listings =
+      type === 'handmade' ? all.filter((l) => !l.is_digital && (l.who_made === 'i_did' || l.who_made === 'collective'))
+      : type === 'digital' ? all.filter((l) => l.is_digital)
+      : all;
+    const top = listings.slice(0, 48);
+    const count = body.count ?? 0;
+    const scores = keywordScores(count, listings);
+    const median = (arr) => {
+      const v = arr.filter((n) => typeof n === 'number' && Number.isFinite(n)).sort((a, b) => a - b);
+      return v.length ? v[Math.floor(v.length / 2)] : null;
+    };
+    // Young listings (≤ 6 months) that buyers already favorite: proof a newcomer can break in.
+    const newWinners = top.filter((l) => l.age_days != null && l.age_days <= 180 && (l.favorites ?? 0) >= 10).length;
+    const shops = new Set(top.map((l) => l.shop_id)).size;
+    const brands = brandStats(top);
+    let win = null;
+    if (top.length >= 8 && scores.demand != null) {
+      const fresh = Math.min(100, (newWinners / top.length) * 300);
+      const spread = (shops / top.length) * 100;
+      win = Math.round(0.35 * scores.demand + 0.25 * (100 - scores.competition) + 0.25 * fresh + 0.1 * spread + 0.05 * (100 - brands.share));
+    }
+    // pk=1: the same search limited to shops located in Pakistan (one more API call) — how many local
+    // sellers are already here, what they charge, and whether any of them gets traction.
+    let pk = null;
+    if (req.query.pk) {
+      const pkBody = await etsy.searchListings({ ...params, keywords: query_used, shop_location: 'Pakistan', limit: 100, offset: 0 });
+      const pkAll = (pkBody.results || []).map((l, i) => normalizeListing(l, { rates, rank: i + 1 }));
+      const pkList = (type === 'handmade' ? pkAll.filter((l) => !l.is_digital) : type === 'digital' ? pkAll.filter((l) => l.is_digital) : pkAll).slice(0, 48);
+      const pkCount = pkBody.count ?? 0;
+      pk = {
+        count: pkCount,
+        share: count ? Math.min(100, Math.round((pkCount / count) * 1000) / 10) : 0,
+        sample: pkList.length,
+        median_price_usd: median(pkList.map((l) => l.price_usd)),
+        median_favorites: median(pkList.map((l) => l.favorites)),
+        winners: pkList.filter((l) => (l.favorites ?? 0) >= 10).length,
+      };
+    }
+    res.json({
+      keyword: params.keywords,
+      query_used,
+      type,
+      count,
+      competition: scores.competition_label,
+      sample: top.length,
+      match_share: all.length ? Math.round((listings.length / all.length) * 100) : 0,
+      demand: scores.demand,
+      median_favorites: median(top.map((l) => l.favorites)),
+      median_price_usd: median(top.map((l) => l.price_usd)),
+      new_winners: newWinners,
+      shops,
+      brand_share: brands.share,
+      win,
+      pk,
+    });
+  })
+);
+
 app.get(
   '/api/suggest',
   wrap(async (req, res) => {
@@ -375,6 +449,59 @@ app.get(
   })
 );
 
+// My Shop: health check + niche advice for the seller's own shop, from public Etsy data only.
+app.get(
+  '/api/myshop',
+  wrap(async (req, res) => {
+    const input = String(req.query.name || '').trim();
+    if (!input) return res.status(400).json({ error: 'Enter your shop name or shop URL', code: 'BAD_REQUEST' });
+    let shopRaw;
+    if (/^\d+$/.test(input)) {
+      shopRaw = await etsy.getShop(input);
+    } else {
+      const name = parseShopName(input);
+      if (!name) return res.status(400).json({ error: 'Enter your shop name or shop URL', code: 'BAD_REQUEST' });
+      const found = await etsy.findShops(name);
+      // Exact name only: this page is for the seller's own shop, so a "closest match" would mislead.
+      shopRaw = (found.results || []).find((s) => s.shop_name?.toLowerCase() === name.toLowerCase());
+      if (!shopRaw) return res.status(404).json({ error: `No Etsy shop is named "${name}". Copy the name from your shop link: etsy.com/shop/YourShopName`, code: 'NOT_FOUND' });
+    }
+    const shop = normalizeShop(shopRaw);
+    const raw = [];
+    for (let offset = 0; offset < 200; offset += 100) {
+      const body = await etsy.getShopListings(shop.id, { limit: 100, offset, sort_on: 'created' });
+      raw.push(...(body.results || []));
+      if ((body.results || []).length < 100) break;
+    }
+    const ids = raw.map((l) => l.listing_id);
+    const [detailed, rates, taxonomy, reviewsRaw] = await Promise.all([
+      ids.length ? etsy.getListingsBatch(ids).catch(() => []) : [],
+      getUsdRates(),
+      getTaxonomyMap(),
+      etsy.getShopReviews(shop.id).catch(() => ({ results: [] })),
+    ]);
+    const byId = new Map(detailed.map((l) => [l.listing_id, l]));
+    const listings = raw.map((l, i) => {
+      const d = byId.get(l.listing_id);
+      const row = normalizeListing({ ...l, ...(d || {}) }, { rates, taxonomy, rank: i + 1, withDescription: true });
+      if (!d || !Array.isArray(d.images)) row.images = null; // photo count unknown, don't report "0 photos"
+      return row;
+    });
+    const reviews = reviewStats(reviewsRaw.results || []);
+    const health = shopHealth({ shop, listings, reviews });
+    const summary = summarize(listings);
+    delete reviews.per_listing;
+    res.json({
+      shop,
+      health,
+      reviews: { last_30_days: reviews.last_30_days, last_90_days: reviews.last_90_days, last_365_days: reviews.last_365_days, fetched: reviews.fetched },
+      summary: { price: summary.price, price_currency: summary.price_currency, sample_size: summary.sample_size },
+      analyzed: listings.length,
+      generated_at: new Date().toISOString(),
+    });
+  })
+);
+
 app.get(
   '/api/categories',
   wrap(async (_req, res) => {
@@ -415,6 +542,29 @@ app.post(
     const avoid = Array.isArray(avoid_titles) ? avoid_titles.filter((t) => typeof t === 'string') : [];
     const listing = await writeListing(input, market, avoid);
     res.json({ listing, used_market_data: Boolean(market?.summary?.sample_size) });
+  })
+);
+
+// ---------- AI Product Maker ----------
+// Drafts the words of a printable from the seller's own creative direction. Requests for content
+// Etsy bans when AI-generated (patterns, recipes, how-to guides, prompt bundles) are refused here.
+
+app.post(
+  '/api/product/generate',
+  wrap(async (req, res) => {
+    const input = cleanProductInput(req.body?.input);
+    if (!input.topic) return res.status(400).json({ error: 'Tell the AI what the product is about.', code: 'BAD_REQUEST' });
+    if (input.ideas.length < 40) {
+      return res.status(400).json({ error: 'Write your own ideas first (at least a few lines). Etsy allows AI only with your own creative direction.', code: 'NEEDS_DIRECTION' });
+    }
+    const banned = bannedReason(input.topic, input.ideas);
+    if (banned) return res.status(422).json({ error: banned.message, code: 'ETSY_AI_BANNED' });
+    if (!isAiConfigured()) {
+      return res.status(503).json({ error: 'AI is not set up on the server. Use “Copy prompt” and paste it into any free AI chat instead.', code: 'AI_NOT_CONFIGURED' });
+    }
+    const draft = await writeProduct(input);
+    if (!draft.pages.length) return res.status(422).json({ error: draft.subtitle || 'The AI could not draft this product. Try a different topic.', code: 'AI_REFUSAL' });
+    res.json({ draft, model: aiModel() });
   })
 );
 

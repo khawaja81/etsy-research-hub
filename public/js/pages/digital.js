@@ -4,12 +4,13 @@ import {
 } from '../ui.js';
 import { icons } from '../icons.js';
 import { seoSection } from '../seo-tiles.js';
+import { loadSialkotCard } from '../sialkot.js';
 import { matchProduct } from './studio.js';
 import { EtsyPolicy } from '../builder/policy.js';
 
 // AI risk is our own editorial judgement of how exposed a niche is under Etsy's Creativity Standards
 // (low = you build it yourself, high = commonly AI-generated, saturated and watched closely).
-const NICHES = [
+export const NICHES = [
   { group: 'Planners & organizers', items: [
     ['Digital planner', 'digital planner goodnotes', 'low', 'Layouts, hyperlinks and tabs are your own work — AI is optional.'],
     ['Budget planner', 'budget planner printable', 'low', 'Structure and formulas are yours; very evergreen.'],
@@ -115,7 +116,7 @@ function aiPolicyCard(extra = '') {
     <ol class="stack" style="gap:10px;padding-left:20px;margin:0">${EtsyPolicy.AI_RULES.map(
       ([t, d]) => `<li><b>${esc(t)}.</b> <span class="muted">${esc(d)}</span></li>`
     ).join('')}</ol>
-    <div class="row" style="margin-top:14px"><a class="btn secondary sm" href="#/policy">Check a listing</a><a class="btn secondary sm" href="#/builder">Open Listing Builder</a></div>
+    <div class="row" style="margin-top:14px"><a class="btn secondary sm" href="#/ai-maker">Make one with AI (policy-safe)</a><a class="btn secondary sm" href="#/calendar?type=digital">Digital seasonal calendar</a><a class="btn secondary sm" href="#/policy">Check a listing</a><a class="btn secondary sm" href="#/builder">Open Listing Builder</a></div>
   </div>`;
 }
 
@@ -205,6 +206,8 @@ function renderResults(out, data, ctx) {
       })}
     </div>
 
+    <div id="dg-sialkot"></div>
+
     ${seoSection(data.seo, n)}
 
     ${risk ? aiPolicyCard(`<div class="notice ${RISK[risk.risk][1]}" style="margin-bottom:12px"><div class="icon">🤖</div><div>
@@ -236,6 +239,7 @@ function renderResults(out, data, ctx) {
     </div>
     <p class="muted small">Data: official Etsy Open API v3 · generated ${new Date(data.generated_at).toLocaleString()} · cached for up to 1 hour.</p>`;
 
+  loadSialkotCard($('#dg-sialkot', out), q, 'digital', ctx.alive);
   dataTable($('#dg-table', out), {
     columns: listingColumns(),
     rows: data.listings,

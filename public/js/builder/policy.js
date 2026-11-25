@@ -144,6 +144,7 @@ const COMMERCIAL_TERMS = ["commercial use", "commercial license", "commercial li
 
 export const AI_RULES = [
   ["You must be the creator", "Etsy’s Creativity Standards require items to be made, designed, handpicked or sourced by you. Uploading raw AI output you only prompted — with no real design work of your own — is the highest-risk pattern."],
+  ["No AI-written patterns, recipes or how-to guides", "Since Etsy’s 22 Oct 2026 update these are banned even when AI use is disclosed, and so are AI prompt bundles and listings made entirely by a bot. Write and test functional instructions yourself."],
   ["Disclose AI use", "Say plainly in the listing description (and in Etsy’s creativity / “how it’s made” fields wherever they are shown) that AI tools were used, and how you finished the design."],
   ["Never call AI-assisted work hand-made", "“Hand-drawn”, “hand-painted”, “handmade” or “original painting” on an AI-assisted design is misleading and a common reason for removals."],
   ["No other people’s IP", "No characters, brands, celebrities or sports teams in prompts, outputs or tags — and don’t write “in the style of” a named artist."],

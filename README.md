@@ -15,7 +15,12 @@ An Etsy research website: keyword research, keyword ideas, competitor listing & 
 | **Shop Analyzer** | Sales, sales per day, estimated revenue, rating, best sellers inferred from recent reviews, review momentum, tags and prices used across the shop | Yes |
 | **Title & Tag Grader** | Live SEO score for title, 13 tags and description. "Get tag ideas" pulls tags from top competitors | Only for tag ideas |
 | **Profit Calculator** | Etsy listing, transaction, processing, offsite ads, regulatory and conversion fees; profit, margin, break-even price and the price needed for a target margin | No |
-| **Seasonal Calendar** | Upcoming shopping events, a "list by" date for each, and keyword ideas | No |
+| **Seasonal Calendar** | Upcoming shopping events with All / Digital / Handmade views: "list by" dates, and for handmade the making time and last safe order date | No |
+| **My Shop** | Connect your own shop by name (public data, no Etsy login): health score with fixes, listings to fix, your strongest niche checked against the live market | Yes |
+| **Sialkot view** | In Winner Finder and on the Handmade / Digital research pages: what is left per sale after Etsy fees and shipping from Pakistan (your own courier rates), plus how many Pakistani shops already sell in the niche and what they charge | Yes |
+| **Winner Finder** | Scans built-in Sialkot / handmade / digital / seasonal ideas (or your own list) in one click and ranks them by a "win score" for a new shop; drills into easier long-tail sub-niches | Yes |
+| **AI Product Maker** | Seller's idea → AI drafts the words of a printable → seller edits → print-ready PDF, with Etsy AI-policy guard rails (banned types refused, edit meter, disclosure text, creation record) | No (AI key optional — a copy-prompt mode works with any AI chat) |
+| **Digital + Handmade Shop** | Guide to selling both from one Etsy shop | No |
 | **Saved Keywords** | Your shortlist with notes, refresh and CSV export (saved in the browser) | Only for refresh |
 
 > Etsy does not publish search volume or per-listing sales. Demand and opportunity scores are estimates built from real engagement data (favorites, views per day) and listing counts. Best sellers are inferred from recent reviews.

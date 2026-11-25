@@ -19,24 +19,30 @@ import * as digital from './pages/digital.js';
 import * as studio from './pages/studio.js';
 import * as handmade from './pages/handmade.js';
 import * as pricing from './pages/pricing.js';
+import * as aiMaker from './pages/ai-maker.js';
+import * as oneShop from './pages/one-shop.js';
+import * as finder from './pages/finder.js';
+import * as myShop from './pages/my-shop.js';
 
 // Who is logged in (the server redirects to /login when nobody is).
 const { user } = await api('/api/auth/me');
 const isAdmin = user.role === 'admin';
 
 const NAV = [
-  { group: null, items: [{ path: '/', label: 'Dashboard', icon: 'home', page: home }] },
+  { group: null, items: [{ path: '/', label: 'Dashboard', icon: 'home', page: home }, { path: '/my-shop', label: 'My Shop', icon: 'shop', page: myShop }] },
   {
     group: 'Create',
     items: [
       { path: '/builder', label: 'Listing Builder', icon: 'sparkle', page: builder },
       { path: '/studio', label: 'Design Studio', icon: 'brush', page: studio },
+      { path: '/ai-maker', label: 'AI Product Maker', icon: 'sparkle', page: aiMaker },
       { path: '/policy', label: 'Policy Checker', icon: 'shield', page: policyCheck },
     ],
   },
   {
     group: 'Research',
     items: [
+      { path: '/finder', label: 'Winner Finder', icon: 'star', page: finder },
       { path: '/digital', label: 'Digital Products', icon: 'folder', page: digital },
       { path: '/handmade', label: 'Handmade Products', icon: 'shop', page: handmade },
       { path: '/keyword', label: 'Keyword Research', icon: 'search', page: keyword },
@@ -63,6 +69,7 @@ const NAV = [
     group: 'Plan',
     items: [
       { path: '/calendar', label: 'Seasonal Calendar', icon: 'calendar', page: calendar },
+      { path: '/one-shop', label: 'Digital + Handmade Shop', icon: 'shop', page: oneShop },
       { path: '/saved', label: 'Saved Keywords', icon: 'star', page: saved },
     ],
   },

@@ -10,8 +10,9 @@ import { EbayError } from './src/ebay.js';
 import { mountAuthRoutes, requireLogin, requireAdmin } from './src/auth.js';
 import { getUsdRates } from './src/fx.js';
 import { suggest, MODIFIERS } from './src/suggest.js';
-import { writeListing, writeProduct, isAiConfigured, aiModel, aiProvider, AiError } from './src/listing-ai.js';
+import { writeListing, writeProduct, writeStudio, isAiConfigured, aiModel, aiProvider, AiError } from './src/listing-ai.js';
 import { bannedReason, cleanInput as cleanProductInput } from './public/js/ai-product.js';
+import { cleanStudioInput, studioBanned } from './public/js/studio-ai.js';
 import { shopHealth } from './src/shop-health.js';
 import { EtsyPolicy } from './public/js/builder/policy.js';
 import {
@@ -289,7 +290,9 @@ app.get(
     const params = searchParams(req.query);
     if (!params.keywords) return res.status(400).json({ error: 'Enter a keyword', code: 'BAD_REQUEST' });
     const type = ['handmade', 'digital'].includes(req.query.type) ? req.query.type : 'any';
-    const query_used = type === 'digital' && !DIGITAL_WORDS.test(params.keywords) ? `${params.keywords} digital download`.slice(0, 200) : params.keywords;
+    // raw=1: search exactly what the buyer types (no "digital download" bias), so match_share shows whether
+    // buyers of this phrase really want a digital item — used to check sub-niches from autocomplete.
+    const query_used = type === 'digital' && !req.query.raw && !DIGITAL_WORDS.test(params.keywords) ? `${params.keywords} digital download`.slice(0, 200) : params.keywords;
     // limit=100 so the call shares cache with keyword analysis / rank checks
     const body = await etsy.searchListings({ ...params, keywords: query_used, limit: 100, offset: 0 });
     const rates = await getUsdRates();
@@ -565,6 +568,31 @@ app.post(
     const draft = await writeProduct(input);
     if (!draft.pages.length) return res.status(422).json({ error: draft.subtitle || 'The AI could not draft this product. Try a different topic.', code: 'AI_REFUSAL' });
     res.json({ draft, model: aiModel() });
+  })
+);
+
+// ---------- Design Studio assistant ----------
+// Claude drafts only the words of a template's text fields, from the seller's own direction.
+// Blocked templates (recipes, care instructions, ingredient labels…) and Etsy-banned requests are refused here.
+
+app.post(
+  '/api/studio/assist',
+  wrap(async (req, res) => {
+    const input = cleanStudioInput(req.body?.input);
+    if (!input.fields.length) return res.status(400).json({ error: 'This template has no text fields for the AI to fill.', code: 'BAD_REQUEST' });
+    if (input.direction.length < 25) {
+      return res.status(400).json({ error: 'Write your own idea and direction first (a sentence or two). Etsy allows AI only with your own creative direction.', code: 'NEEDS_DIRECTION' });
+    }
+    const banned = studioBanned(input);
+    if (banned) return res.status(422).json({ error: banned.message, code: 'ETSY_AI_BANNED' });
+    if (!isAiConfigured()) {
+      return res.status(503).json({ error: 'AI is not set up on the server. Use “Copy prompt for claude.ai” instead.', code: 'AI_NOT_CONFIGURED' });
+    }
+    const result = await writeStudio(input);
+    if (!Object.keys(result.fields).length && !result.look) {
+      return res.status(422).json({ error: result.notes || 'The AI could not fill this template. Try different directions.', code: 'AI_REFUSAL' });
+    }
+    res.json({ ...result, model: aiModel() });
   })
 );
 

@@ -1,5 +1,6 @@
 import { $, esc, api, runPool, compact, money, store, toast, saveKeyword, isSaved } from '../ui.js';
 import { icons } from '../icons.js';
+import { winBadge, winReasons as reasons } from '../research-core.js';
 import { SIALKOT, NICHES as HANDMADE_NICHES } from './handmade.js';
 import { NICHES as DIGITAL_NICHES } from './digital.js';
 import { seasonalIdeas } from './calendar.js';
@@ -22,29 +23,8 @@ const SOURCES = [
   { id: 'saved', label: '★ My saved keywords', note: 'Keywords you saved from other pages', ideas: () => store.get('saved', []).map((s) => ({ q: s.keyword, name: s.keyword, type: 'any', source: 'Saved' })) },
 ];
 
-// Thresholds calibrated against live scans (Nov 2026): raw relevancy-ranked results score 25–50.
-const LABEL = (w) => (w == null ? ['No data', ''] : w >= 44 ? ['Strong', 'good'] : w >= 38 ? ['Good', 'good'] : w >= 32 ? ['Fair', 'warn'] : ['Hard', 'bad']);
-const winBadge = (w) => `<span class="badge ${LABEL(w)[1]}">${LABEL(w)[0]}${w == null ? '' : ` · ${w}`}</span>`;
 const TYPE = { handmade: '🧵 Handmade', digital: '📄 Digital', any: 'Any' };
 const deepLink = (r) => `#/${r.type === 'digital' ? 'digital' : r.type === 'handmade' ? 'handmade' : 'keyword'}?q=${encodeURIComponent(r.q)}`;
-
-// Plain-language reasons behind the score.
-function reasons(r) {
-  const good = [];
-  const bad = [];
-  // Favorites here come from Etsy's relevancy-ranked search sample, where medians are small (0–15 is normal).
-  if (r.median_favorites >= 10) good.push(`buyers clearly engage here (typical top listing has ${r.median_favorites}+ favorites)`);
-  else if (r.median_favorites >= 3) good.push(`real buyer interest (typical top listing has ${r.median_favorites} favorites)`);
-  else bad.push('little buyer engagement on typical top listings — demand may be thin');
-  if (r.count < 10000) good.push(`few competitors (${compact(r.count)} listings)`);
-  else if (r.count >= 100000) bad.push(`very crowded (${compact(r.count)} listings) — use a narrower sub-niche`);
-  if (r.new_winners >= 4) good.push(`${r.new_winners} of the top ${r.sample} listings are under 6 months old and already getting favorites — new shops break in here`);
-  else if (r.new_winners === 0) bad.push('no young listing with traction in the top results — breaking in will be slow');
-  if (r.sample && r.shops / r.sample < 0.6) bad.push('a few big shops own the first page');
-  if (r.brand_share >= 15) bad.push(`${Math.round(r.brand_share)}% of top listings use brand names you cannot use`);
-  if (r.type !== 'any' && r.match_share < 35) bad.push(`only ${r.match_share}% of results are ${r.type} — buyers may want something else under this search`);
-  return { good, bad };
-}
 
 const FIRST_ORDER = [
   ['Pick 1 niche, list 10–15 products in it', 'One listing is a lottery ticket. Etsy shows shops that look serious about one thing. Choose a “Strong / Good” idea and make variations (color, size, personalization).'],

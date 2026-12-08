@@ -1,18 +1,24 @@
-import { $, $$, esc, store, toast } from '../ui.js';
+import { $, $$, esc, store, toast, api, send, copyText } from '../ui.js';
 import { icons } from '../icons.js';
-import { PALETTES, FONTS, sheetDoc, docShell, pagesToBody, chunk, lines, list } from '../studio-core.js';
+import { PALETTES, FONTS, PAPERS, DECOR, fontOptions, sheetDoc, docShell, pagesToBody, chunk, lines, list } from '../studio-core.js';
 import { createEditor } from '../studio-editor.js';
+import { exportPages } from '../studio-export.js';
 import { PLANNERS } from '../studio-planners.js';
 import { WEDDING } from '../studio-wedding.js';
 import { EXTRA } from '../studio-extra.js';
 import { HANDMADE } from '../studio-handmade.js';
+import { BESTSELLERS } from '../studio-bestsellers.js';
 import { LOOKS, loadAll, saveTemplate, deleteTemplate, downloadTemplate, importFile } from '../studio-templates.js';
+import { AI_BLOCKED, POLICY_DATE, studioBanned, studioManualPrompt, parseStudioAnswer, studioDisclosure } from '../studio-ai.js';
+import { mountAutopilot, mountResearch, decorateChips } from '../studio-research.js';
 
 /*
  * Design Studio — builds original, print-ready digital products with fixed layouts.
- * No AI is used anywhere: every layout is coded here, every word is the seller's own or a
- * plain preset the seller can edit. Output is a full HTML document → "Print → Save as PDF".
- * Fonts are SIL Open Font License (Google Fonts), which allow commercial use inside a product.
+ * Every layout is coded here; every word is the seller's own or a plain preset the seller edits.
+ * Optional: the Claude assistant drafts words for the text fields from the seller's own direction
+ * (Etsy allows that with disclosure; banned content and fact-based templates are refused) —
+ * when used, the page tracks it and gives the disclosure text for the listing.
+ * Output: "Print → Save as PDF", or 300 DPI PNG/JPG per page. Fonts are SIL Open Font License.
  */
 
 // ---------- preset texts (plain, original, fully editable) ----------
@@ -202,13 +208,17 @@ const PARTY = {
 };
 for (const p of Object.values(PARTY)) p.group = 'Seasonal & party';
 PARTY.seating.group = 'Wedding';
-const PRODUCTS = { ...PLANNERS, ...WEDDING, ...EXTRA, ...HANDMADE, ...PARTY };
-const GROUPS = ['Planners', 'Wedding', 'Cards & invitations', 'Kids & family', 'Home & business', 'Handmade maker tools', 'Seasonal & party'];
+const PRODUCTS = { ...BESTSELLERS, ...PLANNERS, ...WEDDING, ...EXTRA, ...HANDMADE, ...PARTY };
+const GROUPS = ['Etsy bestsellers', 'Planners', 'Wedding', 'Cards & invitations', 'Kids & family', 'Home & business', 'Handmade maker tools', 'Seasonal & party'];
 
 // Used by other pages to offer "Design this" for a researched keyword.
 export function matchProduct(q) {
   const s = String(q || '').toLowerCase();
-  const rules = [['hangtag', /hang tag/], ['carecard', /care (instruction )?card/], ['earringcard', /earring card|earring display/], ['label', /candle label|soap label|ingredient label|product label|bath bomb label/], ['roundlabel', /round (sticker )?label|sticker label/], ['bizcard', /business card/], ['orderform', /order form|custom order/], ['pricetag', /price tag/], ['inventory', /inventory/], ['ordertracker', /order tracker|production tracker/],
+  const rules = [['savings', /savings challenge|money challenge|envelope challenge|savings tracker/], ['wordsearch', /word search|word find/], ['babygames', /baby shower game/], ['bridalgames', /bridal shower game|bachelorette game/],
+    ['tracing', /tracing|handwriting practice|alphabet worksheet|preschool worksheet/], ['wallart', /wall art|quote print|nursery print|name print|typography print|poster/], ['finance', /bill tracker|debt (payoff|tracker|snowball)|finance planner|expense tracker|subscription tracker|password (log|keeper)/],
+    ['stickers', /planner sticker|sticker sheet/], ['reading', /reading (journal|log|tracker)|book (journal|review)/], ['babylog', /newborn|baby (log|tracker)|feeding tracker/], ['travel', /travel planner|packing list|itinerary|vacation planner|umrah planner/],
+    ['yearcal', /year at a glance|20\d\d calendar|yearly calendar/], ['treatcards', /valentine (card|exchange)|classroom valentine|teacher thank/],
+    ['hangtag', /hang tag/], ['carecard', /care (instruction )?card/], ['earringcard', /earring card|earring display/], ['label', /candle label|soap label|ingredient label|product label|bath bomb label/], ['roundlabel', /round (sticker )?label|sticker label/], ['bizcard', /business card/], ['orderform', /order form|custom order/], ['pricetag', /price tag/], ['inventory', /inventory/], ['ordertracker', /order tracker|production tracker/],
     ['coupon', /coupon/], ['bingo', /bingo/], ['tags', /gift tag/], ['ramadan', /ramadan|eid/], ['seating', /seating chart/], ['santa', /secret santa/], ['nye', /new year|nye/],
     ['invite', /wedding invit/], ['savedate', /save the date/], ['rsvp', /rsvp/], ['program', /wedding program/], ['tablenum', /table number/], ['place', /place card/], ['thanks', /thank you card/], ['welcome', /welcome sign/], ['timeline', /wedding timeline/], ['checklist', /wedding (planner|checklist)/],
     ['birthday', /birthday invit/], ['baby', /baby shower/], ['certificate', /^certificate|certificate template/], ['recipe', /recipe card/], ['bookmark', /bookmark/], ['orderthanks', /thank you for your order/], ['chores', /chore/], ['reward', /reward chart|star chart/], ['milestone', /milestone/], ['menu', /menu template|menu printable/], ['voucher', /gift certificate|voucher/], ['labels', /pantry label|jar label|label/],
@@ -217,33 +227,73 @@ export function matchProduct(q) {
 }
 
 // ---------- page ----------
+const TONES = ['Warm and friendly', 'Simple and clear', 'Playful (for kids)', 'Elegant', 'Funny', 'Calm and gentle', 'Motivating'];
+const inchesOf = (k) => { const P = PAPERS[k] || PAPERS.letter; return P.w.endsWith('mm') ? parseFloat(P.w) / 25.4 : parseFloat(P.w); };
+// Preview zoom that fits the page width into the preview frame; the editor uses the nearest zoom step below it.
+const ZOOM_STEPS = [1, 0.8, 0.62, 0.5, 0.4, 0.3, 0.2];
+const fitZoom = (k, frame, max = 0.62) => {
+  const w = (frame?.clientWidth || 520) - 40;
+  return Math.max(0.12, Math.min(max, w / (inchesOf(k) * 96)));
+};
+const stepZoom = (z) => ZOOM_STEPS.find((s) => s <= z + 0.001) || 0.2;
+
 export async function render(view, ctx) {
-  const key = PRODUCTS[ctx.params.p] ? ctx.params.p : 'weekly';
+  const key = PRODUCTS[ctx.params.p] ? ctx.params.p : 'savings';
   const prod = PRODUCTS[key];
   const saved = store.get('studio-common', {});
-  const state = { palette: saved.palette || 'sage', head: saved.head || 'Playfair Display', body: saved.body || 'Poppins', paper: saved.paper || 'letter', shop: saved.shop || '', license: saved.license ?? 'Personal use only · Not for resale' };
+  const state = {
+    palette: PALETTES[saved.palette] ? saved.palette : 'sage', head: FONTS[saved.head] ? saved.head : 'Playfair Display', body: FONTS[saved.body] ? saved.body : 'Poppins',
+    paper: saved.paper || 'letter', decor: DECOR[saved.decor] ? saved.decor : 'none', shop: saved.shop || '', license: saved.license ?? 'Personal use only · Not for resale',
+  };
+  const papers = prod.papers || ['letter', 'A4'];
+  if (!papers.includes(state.paper)) state.paper = papers[0];
   const vals = Object.fromEntries(prod.fields.map((f) => [f.id, f.def]));
+  let aiUsed = false;
+  let aiPrev = null;
+  const blocked = AI_BLOCKED[key];
+  const textFields = prod.fields.filter((f) => !f.type || f.type === 'text' || f.type === 'textarea');
 
-  const opt = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(v.name || k)}</option>`).join('');
+  const opt = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(typeof v === 'string' ? v : v.name || k)}</option>`).join('');
+  const chipFor = (k) => { const p = PRODUCTS[k]; return `<a class="chip ${k === key ? 'accent' : ''}" data-key="${k}" data-k="${esc((p.label + ' ' + p.group + ' ' + (p.query || '')).toLowerCase())}" href="#/studio?p=${k}">${p.emoji} ${esc(p.label)}</a>`; };
   view.innerHTML = `
     <div class="page-head"><div>
       <h1>Design Studio</h1>
-      <p>Pick a product, edit the words, choose colors and fonts, then save it as a print-ready PDF. Layouts are built into the app — <b>no AI is used</b>, so the design is yours and fits Etsy’s Creativity Standards (“Designed by” you).</p>
+      <p>Research, design and list Etsy printables in one place. <b>1)</b> Let the research autopilot pick what to make. <b>2)</b> Type your words, choose a look, then <b>Customize like Canva</b>. <b>3)</b> Download a print-ready <b>PDF</b> or <b>300 DPI PNG/JPG</b> and press <b>Write my listing automatically</b>. Layouts and graphics are built into this app (original, safe to sell); the <b>Claude assistant</b> is optional and the page reminds you to disclose AI when you use it.</p>
     </div></div>
-    <input class="input" id="st-search" placeholder="Search ${Object.keys(PRODUCTS).length} templates — e.g. planner, wedding, kids, menu…" style="max-width:420px;margin-bottom:6px">
-    <div id="st-groups">${GROUPS.map((g) => `<div class="st-g"><div class="muted small" style="margin:8px 0 4px;font-weight:600">${g}</div><div class="chips">${Object.entries(PRODUCTS).filter(([, p]) => p.group === g).map(([k, p]) => `<a class="chip ${k === key ? 'accent' : ''}" data-k="${esc((p.label + ' ' + g + ' ' + (p.query || '')).toLowerCase())}" href="#/studio?p=${k}">${p.emoji} ${esc(p.label)}</a>`).join('')}</div></div>`).join('')}</div>
-    <details class="card" id="st-looks" style="margin:14px 0 0"><summary style="cursor:pointer;font-weight:600">🎨 Template looks — ${LOOKS.length} ready-made styles for this design (click one to apply)</summary>
+    <div id="st-autopilot"></div>
+    <input class="input" id="st-search" placeholder="Search ${Object.keys(PRODUCTS).length} templates — e.g. planner, wedding, kids, word search…" style="max-width:420px;margin-bottom:6px">
+    <div id="st-groups">${GROUPS.map((g) => `<div class="st-g"><div class="muted small" style="margin:8px 0 4px;font-weight:600">${g === 'Etsy bestsellers' ? '⭐ ' : ''}${g}</div><div class="chips">${Object.keys(PRODUCTS).filter((k) => PRODUCTS[k].group === g).map(chipFor).join('')}</div></div>`).join('')}</div>
+    <details class="card" id="st-looks" style="margin:14px 0 0"><summary style="cursor:pointer;font-weight:600">🎨 Template looks — ${LOOKS.length} ready-made styles (colours + fonts + decoration). Click one to apply</summary>
       <div id="st-looks-grid" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px"></div></details>
     <details class="card" id="st-mine" style="margin:10px 0 14px"><summary style="cursor:pointer;font-weight:600">📁 My templates &amp; import</summary>
       <div class="row" style="margin:10px 0;flex-wrap:wrap">
         <label class="btn secondary sm" style="cursor:pointer">⬆ Import template / image<input type="file" id="st-import" accept=".json,.html,.htm,.png,.jpg,.jpeg,.webp,.svg" hidden></label>
-        <span class="muted small">Import a template exported from here (.json), an HTML file, or a PNG/JPG/SVG page (e.g. exported from Canva) to use as a background and add editable text on top.</span></div>
+        <span class="muted small">Import a template exported from here (.json), an HTML file, or a PNG/JPG/SVG page to use as a background and add editable text on top.</span></div>
       <div id="st-mine-list"></div>
       <p class="muted small" style="margin-top:8px">Saved templates live in this browser only — use <b>Export</b> to keep a backup file. Only import designs you created or have the right to use.</p></details>
     <div class="grid split-wide">
       <div class="card stack" id="st-form">
         <div><h3>${prod.emoji} ${esc(prod.label)}</h3><p class="muted small">${esc(prod.note)}</p></div>
-<div id="st-fields" class="stack">
+        <div class="card" id="st-research" style="margin:0;padding:12px 14px;background:var(--surface-2)"></div>
+        <div id="st-ai-banner" hidden style="border:1px solid var(--warn);background:var(--warn-soft);border-radius:10px;padding:10px 12px" class="small">
+          <b>🤖 AI-assisted design.</b> Before you sell: rewrite the wording in your own voice, tick <b>“AI tools used”</b> in the Listing Builder / Policy Checker, add the disclosure below to your description, and never call it handmade.
+          <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><button type="button" class="btn secondary sm" id="ai-disc">Copy disclosure</button><a class="btn secondary sm" id="ai-policy" href="#/policy">Policy Checker (AI ticked)</a></div></div>
+        <details class="card" id="st-ai" style="margin:0;background:var(--surface-2)"><summary style="cursor:pointer;font-weight:600">✨ Claude assistant — draft the words from your own idea <span class="muted small">(optional)</span></summary>
+          ${blocked ? `<p class="small" style="margin-top:8px;color:var(--critical-ink)"><b>Not available for this template.</b> ${esc(blocked)}</p>` : !textFields.length ? '<p class="small muted" style="margin-top:8px">This template has no text fields for Claude to fill.</p>' : `
+          <p class="muted small" style="margin:8px 0">You give the idea → Claude drafts the text fields → you edit. Etsy (rules updated ${esc(POLICY_DATE)}) allows AI help when the creative direction is yours and you disclose it. Claude here never writes patterns, recipes, how-to guides or prompt packs, and never invents facts (dates, prices, names, ingredients).</p>
+          <label class="field">Your idea &amp; direction (required, your own words)<textarea class="input" id="ai-dir" rows="3" placeholder="e.g. Coupons from a teenage son to his mum — funny but sweet. Include “I will clean my room without being asked” and “one free car wash”."></textarea></label>
+          <div class="field-row">
+            <label class="field">Tone<select class="input" id="ai-tone">${TONES.map((t) => `<option>${t}</option>`).join('')}</select></label>
+            <label class="field">Language<input class="input" id="ai-lang" value="English"></label>
+          </div>
+          <label class="row small" style="gap:6px;margin:2px 0 8px"><input type="checkbox" id="ai-look" checked> Also suggest colours, fonts &amp; decoration</label>
+          <div class="row" style="flex-wrap:wrap;gap:8px"><button type="button" class="btn" id="ai-go">✨ Ask Claude</button><button type="button" class="btn secondary" id="ai-copy" title="Paste into claude.ai (free), then paste the answer below">Copy prompt for claude.ai</button><button type="button" class="btn secondary" id="ai-undo" hidden>↶ Undo Claude’s changes</button><span class="muted small" id="ai-status"></span></div>
+          <details style="margin-top:8px"><summary class="small" style="cursor:pointer">Paste the answer from claude.ai</summary>
+            <textarea class="input" id="ai-paste" rows="4" placeholder="Paste Claude’s whole answer here (starts with { )" style="margin-top:6px"></textarea>
+            <button type="button" class="btn secondary sm" id="ai-apply" style="margin-top:6px">Apply answer</button></details>
+          <div id="ai-notes" class="small" style="margin-top:6px"></div>`}
+        </details>
+        <div id="st-fields" class="stack">
         ${Object.keys(prod.presets).length ? `<label class="field">Start from a preset<select class="input" id="st-preset"><option value="">— choose —</option>${Object.keys(prod.presets).map((k) => `<option>${esc(k)}</option>`).join('')}</select></label>` : ''}
         ${prod.fields.map((f) => f.type === 'textarea'
           ? `<label class="field">${esc(f.label)}<textarea class="input" data-f="${f.id}" rows="${f.rows || 4}">${esc(f.def)}</textarea></label>`
@@ -253,36 +303,41 @@ export async function render(view, ctx) {
         </div>
         <details class="advanced" open><summary>Style &amp; branding</summary>
           <div class="field-row">
-            <label class="field">Colors<select class="input" data-s="palette">${opt(PALETTES, state.palette)}</select></label>
-            <label class="field">Heading font<select class="input" data-s="head">${opt(FONTS, state.head)}</select></label>
-            <label class="field">Body font<select class="input" data-s="body">${opt(FONTS, state.body)}</select></label>
-            <label class="field">Paper<select class="input" data-s="paper"><option value="letter" ${state.paper === 'letter' ? 'selected' : ''}>US Letter</option><option value="A4" ${state.paper === 'A4' ? 'selected' : ''}>A4</option></select></label>
+            <label class="field">Colours<select class="input" data-s="palette">${opt(PALETTES, state.palette)}</select></label>
+            <label class="field">Heading font<select class="input" data-s="head">${fontOptions(state.head)}</select></label>
+            <label class="field">Body font<select class="input" data-s="body">${fontOptions(state.body)}</select></label>
+            <label class="field">Decoration<select class="input" data-s="decor">${opt(DECOR, state.decor)}</select></label>
+            <label class="field">Page size<select class="input" data-s="paper">${papers.map((k) => `<option value="${k}" ${k === state.paper ? 'selected' : ''}>${esc(PAPERS[k].name)}</option>`).join('')}</select></label>
             <label class="field">Shop name (footer)<input class="input" data-s="shop" value="${esc(state.shop)}"></label>
             <label class="field">License line<input class="input" data-s="license" value="${esc(state.license)}"></label>
           </div>
         </details>
-        <div class="row"><button class="btn" id="st-print">🖨 Save as PDF / Print</button>
-          <a class="btn secondary" href="#/digital?q=${encodeURIComponent(prod.query)}">Research this niche</a>
-          <a class="btn secondary" href="#/builder">Write the listing</a></div>
-        <p class="muted small">In the print window choose <b>Save as PDF</b>, the matching paper size, margins <b>None</b>, and tick <b>Background graphics</b>. Make a Letter and an A4 version and include both (Etsy allows 5 files, 20&nbsp;MB each).</p>
+        <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" id="st-print">🖨 Save as PDF / Print</button>
+          <button class="btn secondary" id="st-png" title="Every page as a 300 DPI PNG">⬇ PNG</button><button class="btn secondary" id="st-jpg" title="Every page as a 300 DPI JPG (smaller files, good for listing photos)">⬇ JPG</button>
+          <label class="small row" style="gap:4px" title="For stickers / clipart: no page background"><input type="checkbox" id="st-transp"> transparent PNG</label></div>
+        <div class="row" style="flex-wrap:wrap;gap:8px"><a class="btn secondary sm" href="#/digital?q=${encodeURIComponent(prod.query)}">Research this niche</a><a class="btn secondary sm" href="#/builder">Write the listing</a></div>
+        <p class="muted small">PDF: in the print window choose <b>Save as PDF</b>, margins <b>None</b>, tick <b>Background graphics</b>. ${papers.length > 2 ? 'For wall art, save one file per size (switch Page size and save again) — buyers expect 2:3, 3:4, 4:5, 11×14 and ISO.' : 'Include a Letter and an A4 version (Etsy allows 5 files, 20 MB each).'}</p>
       </div>
       <div class="card"><div class="card-head"><div><h3>Preview</h3><p id="st-hint">Updates as you type</p></div>
           <div class="row"><button class="btn secondary sm" id="st-save" title="Save this design to My templates">💾 Save as my template</button>
           <button class="btn" id="st-edit">✏️ Customize like Canva</button></div></div>
         <div id="ed-bar" hidden style="margin-bottom:8px"></div>
-        <iframe id="st-prev" title="Preview" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:10px;background:#e8e6e2"></iframe></div>
+        <div class="ed-shell"><aside id="ed-side" class="ed-side" hidden></aside>
+          <div class="ed-frame-wrap" style="flex:1;min-width:0"><iframe id="st-prev" title="Preview" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:10px;background:#e8e6e2"></iframe></div></div></div>
     </div>
     <div class="card" style="margin-top:16px"><h3>${icons.shield} Before you list</h3><ul style="margin:6px 0 0;padding-left:18px" class="small">
-      <li>Write the coupon/prompt text in your own words — presets are plain starting points, edit them.</li>
-      <li>The fonts here are open-license (OFL) and allowed inside a product you sell. If you add other fonts, check their commercial license.</li>
-      <li>Don’t add characters, brands, song lyrics or celebrity names. Santa, Easter bunny and generic icons are fine.</li>
-      <li>Make mockups from a photo of your actual printed file so photos match what buyers receive.</li>
-      <li>Keep your source settings (this page) and drafts as proof of your own work. Run the finished listing through the <a href="#/policy">Policy Checker</a> with “AI tools used” unticked.</li></ul></div>`;
+      <li>Write the text in your own words — presets are plain starting points. If the Claude assistant drafted any words, edit them, tick <b>AI tools used</b> in the Listing Builder and paste the disclosure. AI-assisted work is never “handmade”.</li>
+      <li>Etsy bans AI-written patterns, recipes, how-to guides and prompt packs even with disclosure — the assistant refuses those, and recipe, care-card, label, warranty and origin templates must be your own words.</li>
+      <li>All fonts here are open-license (OFL) and all graphics are drawn by this app, so they are safe inside products you sell. Only upload photos / graphics you made or have a commercial licence for.</li>
+      <li>No characters, brands, song lyrics, film quotes or celebrity names. Wall-art quotes must be your own words or genuinely common phrases.</li>
+      <li>Listing photos: use the PNG/JPG export or a photo of the real printed file so buyers see exactly what they get. Keep your settings and drafts as proof of your own work, then run the listing through the <a href="#/policy">Policy Checker</a>.</li></ul></div>`;
 
   const frame = $('#st-prev', view);
-  const opts = () => ({ ...state, title: vals.title || prod.label });
+  const opts = () => ({ ...state, title: vals.title || prod.label, extraFonts: prod.fonts || [], zoom: fitZoom(state.paper, frame) });
+  // in Customize mode the left panel (≈290px) shares the row with the canvas
+  const editZoom = () => stepZoom(fitZoom(state.paper, { clientWidth: frame.clientWidth - (frame.closest('.ed-shell').querySelector('.ed-side').hidden ? 290 : 0) }, 1));
   let editing = false;
-  const ed = createEditor({ frame, bar: $('#ed-bar', view), getState: () => state, notify: toast });
+  const ed = createEditor({ frame, bar: $('#ed-bar', view), side: $('#ed-side', view), getState: () => state, notify: toast, getName: () => vals.title || prod.label });
   const build = () => {
     try { return sheetDoc({ pages: prod.build(vals), o: opts(), preview: true }); } catch (e) { return `<p style="font:14px sans-serif;padding:20px">${esc(e.message)}</p>`; }
   };
@@ -314,9 +369,10 @@ export async function render(view, ctx) {
   const setEditing = (on) => {
     editing = on;
     $('#st-fields', view).style.display = on ? 'none' : '';
+    $('#st-ai', view).style.display = on ? 'none' : '';
     $('#st-edit', view).textContent = on ? '↩ Back to form (discards edits)' : '✏️ Customize like Canva';
     $('#st-edit', view).classList.toggle('secondary', on);
-    $('#st-hint', view).textContent = on ? 'Click text to type · click an element to restyle it' : 'Updates as you type';
+    $('#st-hint', view).textContent = on ? 'Add elements from the left panel · click to select · click again to type' : 'Updates as you type';
     split.style.gridTemplateColumns = on ? 'minmax(0,1fr)' : '';
     frame.style.height = on ? '78vh' : '70vh';
   };
@@ -330,22 +386,42 @@ export async function render(view, ctx) {
     }
     clearTimeout(t);
     setEditing(true);
-    frame.addEventListener('load', () => { ed.enable(); ed.applyTheme(state); }, { once: true });
+    frame.addEventListener('load', () => { ed.enable({ fonts: prod.fonts || [], zoom: editZoom() }); ed.applyTheme(state); }, { once: true });
     frame.srcdoc = build();
+    frame.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
+  const fullDoc = () => (editing
+    ? docShell({ bodyHtml: ed.exportBody(), o: { ...opts(), extraFonts: [...(prod.fonts || []), ...ed.usedFonts()] }, preview: false })
+    : sheetDoc({ pages: prod.build(vals), o: opts(), preview: false }));
   $('#st-print', view).addEventListener('click', () => {
     const w = window.open('', '_blank');
     if (!w) { toast('Allow pop-ups for this site, then try again'); return; }
-    const html = editing
-      ? docShell({ bodyHtml: ed.exportBody(), o: { ...opts(), extraFonts: ed.usedFonts() }, preview: false })
-      : sheetDoc({ pages: prod.build(vals), o: opts(), preview: false });
     w.document.open();
-    w.document.write(html);
+    w.document.write(fullDoc());
     w.document.close();
     const go = () => setTimeout(() => w.print(), 400);
     (w.document.fonts?.ready || Promise.resolve()).then(go, go);
   });
+  const exportImages = async (type, btn) => {
+    const d = frame.contentDocument;
+    if (!d?.querySelector('.sheet')) { toast('Preview is still loading'); return; }
+    if (editing) ed.clearSelection();
+    const label = btn.textContent;
+    btn.disabled = true;
+    try {
+      await (d.fonts?.ready || Promise.resolve());
+      const n = await exportPages(d, { which: 'all', dpi: 300, type, name: vals.title || prod.label, transparent: $('#st-transp', view).checked, onProgress: (i, total) => { btn.textContent = `⏳ ${i}/${total}`; } });
+      toast(`Downloaded ${n} ${type.toUpperCase()} file${n > 1 ? 's' : ''} (300 DPI)`);
+    } catch (err) {
+      toast(`Could not export: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  };
+  $('#st-png', view).addEventListener('click', (e) => exportImages('png', e.currentTarget));
+  $('#st-jpg', view).addEventListener('click', (e) => exportImages('jpg', e.currentTarget));
 
   // ----- search across all templates -----
   $('#st-search', view).addEventListener('input', (e) => {
@@ -354,10 +430,10 @@ export async function render(view, ctx) {
     $$('#st-groups .st-g', view).forEach((g) => { g.style.display = [...g.querySelectorAll('.chip')].some((c) => c.style.display !== 'none') ? '' : 'none'; });
   });
 
-  // ----- template looks (palette + fonts) with live thumbnails -----
+  // ----- template looks (palette + fonts + decoration) with live thumbnails -----
   const syncStyleInputs = () => $$('[data-s]', view).forEach((el) => { if (state[el.dataset.s] !== undefined) el.value = state[el.dataset.s]; });
   const applyLook = (l) => {
-    Object.assign(state, { palette: l.palette, head: l.head, body: l.body });
+    for (const k of ['palette', 'head', 'body', 'decor']) if (l[k]) state[k] = l[k];
     store.set('studio-common', state);
     syncStyleInputs();
     if (editing) ed.applyTheme(state); else draw();
@@ -369,8 +445,9 @@ export async function render(view, ctx) {
     looksDone = true;
     let first;
     try { first = prod.build(vals)[0]; } catch { first = '<p>Preview unavailable</p>'; }
+    const tz = 0.165 * (8.5 / inchesOf(state.paper));
     $('#st-looks-grid', view).innerHTML = LOOKS.map((l) => `<button type="button" class="card" data-look="${l.id}" style="padding:6px;cursor:pointer;text-align:center;width:150px;border:1px solid var(--border);background:var(--surface)">
-      <iframe tabindex="-1" style="width:136px;height:182px;border:0;pointer-events:none;background:#e8e6e2;border-radius:6px" srcdoc="${esc(sheetDoc({ pages: [first], o: { ...state, palette: l.palette, head: l.head, body: l.body, zoom: 0.165 }, preview: true }))}"></iframe>
+      <iframe tabindex="-1" loading="lazy" style="width:136px;height:182px;border:0;pointer-events:none;background:#e8e6e2;border-radius:6px" srcdoc="${esc(sheetDoc({ pages: [first], o: { ...opts(), palette: l.palette, head: l.head, body: l.body, decor: l.decor, zoom: tz }, preview: true }))}"></iframe>
       <div class="small" style="margin-top:4px;font-weight:600">${esc(l.name)}</div></button>`).join('');
   });
   $('#st-looks-grid', view).addEventListener('click', (e) => {
@@ -378,24 +455,102 @@ export async function render(view, ctx) {
     if (b) applyLook(LOOKS.find((l) => l.id === b.dataset.look));
   });
 
+  // ----- Claude assistant -----
+  const showAiBanner = () => { $('#st-ai-banner', view).hidden = !aiUsed; };
+  $('#ai-disc', view).addEventListener('click', () => copyText(studioDisclosure(state.shop)));
+  $('#ai-policy', view).addEventListener('click', () => { const d = store.get('policy-check-draft', {}); store.set('policy-check-draft', { ...d, aiDesign: true }); });
+  const aiInput = () => ({
+    product: key, label: prod.label, note: prod.note,
+    direction: $('#ai-dir', view)?.value || '', tone: $('#ai-tone', view)?.value, language: $('#ai-lang', view)?.value, look: $('#ai-look', view)?.checked,
+    fields: textFields.map((f) => ({ id: f.id, label: f.label, type: f.type === 'textarea' ? 'textarea' : 'text', value: String(vals[f.id] ?? '') })),
+    settings: prod.fields.filter((f) => !textFields.includes(f)).map((f) => ({ label: f.label, value: f.type === 'select' ? (f.options.find(([v]) => v === String(vals[f.id]))?.[1] || vals[f.id]) : vals[f.id] })),
+  });
+  const aiStatus = (msg, bad) => { const s = $('#ai-status', view); if (s) { s.textContent = msg; s.style.color = bad ? 'var(--critical-ink)' : ''; } };
+  const applyAi = (r, model) => {
+    aiPrev = { vals: { ...vals }, look: { palette: state.palette, head: state.head, body: state.body, decor: state.decor } };
+    Object.assign(vals, r.fields);
+    $$('[data-f]', view).forEach((el) => {
+      if (r.fields[el.dataset.f] === undefined) return;
+      el.value = r.fields[el.dataset.f];
+      el.style.boxShadow = '0 0 0 2px #a78bfa';
+      el.addEventListener('input', () => { el.style.boxShadow = ''; }, { once: true });
+    });
+    if (r.look) applyLook(r.look); else draw();
+    aiUsed = true;
+    showAiBanner();
+    $('#ai-undo', view).hidden = false;
+    const n = Object.keys(r.fields).length;
+    $('#ai-notes', view).innerHTML = `<div style="border-left:3px solid #a78bfa;padding:4px 8px"><b>${n} field${n === 1 ? '' : 's'} filled${r.look ? ' + new look' : ''}${model ? ` by ${esc(model)}` : ''}.</b> ${esc(r.notes || '')} <span class="muted">Purple fields were changed — now edit them in your own words.</span></div>`;
+    aiStatus('');
+  };
+  const guard = () => {
+    const input = aiInput();
+    if (input.direction.trim().length < 25) { aiStatus('Write your idea first (a sentence or two) — Etsy allows AI only with your own direction.', true); $('#ai-dir', view).focus(); return null; }
+    const b = studioBanned(input);
+    if (b) { aiStatus(b.message, true); return null; }
+    return input;
+  };
+  $('#ai-go', view)?.addEventListener('click', async (e) => {
+    const input = guard();
+    if (!input) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    aiStatus('Claude is drafting…');
+    try {
+      const r = await send('POST', '/api/studio/assist', { input });
+      applyAi(r, r.model);
+    } catch (err) {
+      aiStatus(err.code === 'AI_NOT_CONFIGURED' ? 'No AI key on the server — use “Copy prompt for claude.ai” and paste the answer below.' : err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('#ai-copy', view)?.addEventListener('click', () => {
+    const input = guard();
+    if (!input) return;
+    copyText(studioManualPrompt(input));
+    aiStatus('Prompt copied — paste it into claude.ai, then paste the answer below.');
+    $('#ai-paste', view).closest('details').open = true;
+  });
+  $('#ai-apply', view)?.addEventListener('click', () => {
+    try { applyAi(parseStudioAnswer($('#ai-paste', view).value, aiInput()), 'Claude (claude.ai)'); } catch (err) { aiStatus(err.message, true); }
+  });
+  $('#ai-undo', view)?.addEventListener('click', () => {
+    if (!aiPrev) return;
+    Object.assign(vals, aiPrev.vals);
+    $$('[data-f]', view).forEach((el) => { if (vals[el.dataset.f] !== undefined) { el.value = vals[el.dataset.f]; el.style.boxShadow = ''; } });
+    applyLook(aiPrev.look);
+    aiPrev = null;
+    $('#ai-undo', view).hidden = true;
+    $('#ai-notes', view).innerHTML = '<span class="muted">Claude’s changes were undone.</span>';
+  });
+  if ($('#ai-go', view)) {
+    api('/api/builder/status').then((st) => {
+      const go = $('#ai-go', view);
+      if (!st.ai) { go.disabled = true; go.title = 'No AI key on the server'; aiStatus('No AI key on the server — use “Copy prompt for claude.ai” (free).'); }
+      else if (st.provider !== 'anthropic') go.textContent = `✨ Ask AI (${st.provider === 'gemini' ? 'Gemini' : st.provider})`;
+    }).catch(() => {});
+  }
+
   // ----- my templates, import, save -----
-  const gstate = () => ({ palette: state.palette, head: state.head, body: state.body, paper: state.paper });
+  const gstate = () => ({ palette: state.palette, head: state.head, body: state.body, paper: state.paper, decor: state.decor });
   const openTemplate = (tpl) => {
     clearTimeout(t);
     if (editing) ed.disable();
     Object.assign(state, tpl.state || {});
     store.set('studio-common', state);
     syncStyleInputs();
+    if (tpl.ai) { aiUsed = true; showAiBanner(); }
     setEditing(true);
-    frame.addEventListener('load', () => { ed.enable({ fonts: tpl.fonts || [] }); ed.applyTheme(state); }, { once: true });
-    frame.srcdoc = docShell({ bodyHtml: tpl.html, o: { ...opts(), title: tpl.name, extraFonts: tpl.fonts || [] }, preview: true });
+    frame.addEventListener('load', () => { ed.enable({ fonts: tpl.fonts || [], zoom: editZoom() }); ed.applyTheme(state); }, { once: true });
+    frame.srcdoc = docShell({ bodyHtml: tpl.html, o: { ...opts(), title: tpl.name, extraFonts: [...(prod.fonts || []), ...(tpl.fonts || [])] }, preview: true });
     frame.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   const renderMine = () => {
     const all = loadAll();
     $('#st-mine-list', view).innerHTML = all.length
       ? `<div class="stack" style="gap:6px">${all.map((x) => `<div class="row" style="gap:8px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:6px 10px">
-          <div style="flex:1;min-width:0"><b>${esc(x.name)}</b> <span class="muted small">${esc(PRODUCTS[x.product]?.label || 'Imported')} · ${new Date(x.created).toLocaleDateString()}</span></div>
+          <div style="flex:1;min-width:0"><b>${esc(x.name)}</b> <span class="muted small">${esc(PRODUCTS[x.product]?.label || 'Imported')} · ${new Date(x.created).toLocaleDateString()}${x.ai ? ' · 🤖 AI-assisted' : ''}</span></div>
           <button class="btn sm" data-open="${x.id}">Open &amp; edit</button><button class="btn secondary sm" data-export="${x.id}">Export</button><button class="btn secondary sm" data-del="${x.id}">Delete</button></div>`).join('')}</div>`
       : '<p class="muted small">No saved templates yet. Design something and press “Save as my template”.</p>';
   };
@@ -424,8 +579,28 @@ export async function render(view, ctx) {
     const name = prompt('Name for this template', `${prod.label} — my design`);
     if (!name) return;
     const html = editing ? ed.exportBody({ keepMeta: true }) : pagesToBody(prod.build(vals), opts());
-    const r = saveTemplate({ name: name.slice(0, 80), product: key, state: gstate(), fonts: editing ? ed.usedFonts() : [], html });
+    const r = saveTemplate({ name: name.slice(0, 80), product: key, state: gstate(), fonts: editing ? ed.usedFonts() : [], ai: aiUsed, html });
     if (r.ok) { toast('Saved to My templates'); renderMine(); $('#st-mine', view).open = true; } else alert(r.error);
+  });
+
+  // ----- research autopilot: what to make (top), and live research for this template (form) -----
+  mountAutopilot($('#st-autopilot', view), { products: PRODUCTS, ctx, chipHtml: chipFor, onScanned: () => decorateChips(view) });
+  decorateChips(view);
+  mountResearch($('#st-research', view), {
+    key, prod, ctx,
+    hasTitle: prod.fields.some((f) => f.id === 'title'),
+    setTitle: (text) => {
+      vals.title = text;
+      const el = $('[data-f=title]', view);
+      if (el) el.value = text;
+      draw();
+      toast(`Title set to “${text}”`);
+    },
+    getListingInfo: () => {
+      let pages = 1;
+      try { pages = prod.build(vals).length; } catch { /* keep 1 */ }
+      return { shop: state.shop, aiUsed, pages, papers };
+    },
   });
   draw();
 }

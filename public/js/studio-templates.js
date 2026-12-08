@@ -1,4 +1,4 @@
-import { PALETTES, FONTS } from './studio-core.js';
+import { PALETTES, FONTS, PAPERS, DECOR } from './studio-core.js';
 
 /*
  * Template looks, "My templates" storage (this browser only) and import/export.
@@ -7,16 +7,29 @@ import { PALETTES, FONTS } from './studio-core.js';
  */
 
 export const LOOKS = [
-  { id: 'sage', name: 'Minimal Sage', palette: 'sage', head: 'Lora', body: 'Poppins' },
-  { id: 'boho', name: 'Boho Terracotta', palette: 'terracotta', head: 'Dancing Script', body: 'Lora' },
-  { id: 'navygold', name: 'Elegant Navy & Gold', palette: 'navy', head: 'Playfair Display', body: 'Montserrat' },
-  { id: 'blush', name: 'Soft Blush Script', palette: 'blush', head: 'Dancing Script', body: 'Poppins' },
-  { id: 'mono', name: 'Modern Black & White', palette: 'mono', head: 'Montserrat', body: 'Montserrat' },
-  { id: 'dusty', name: 'Dusty Blue Classic', palette: 'dustyblue', head: 'Playfair Display', body: 'Lora' },
-  { id: 'burgundy', name: 'Burgundy Romance', palette: 'burgundy', head: 'Playfair Display', body: 'Poppins' },
-  { id: 'lavender', name: 'Lavender Dream', palette: 'lavender', head: 'Dancing Script', body: 'Poppins' },
-  { id: 'emerald', name: 'Emerald (Ramadan / Eid)', palette: 'emerald', head: 'Amiri', body: 'Lora' },
-  { id: 'holiday', name: 'Holiday Cheer', palette: 'holiday', head: 'Playfair Display', body: 'Poppins' },
+  { id: 'sage', name: 'Minimal Sage', palette: 'sage', head: 'Lora', body: 'Poppins', decor: 'none' },
+  { id: 'boho', name: 'Boho Terracotta', palette: 'terracotta', head: 'Dancing Script', body: 'Lora', decor: 'botanical' },
+  { id: 'navygold', name: 'Elegant Navy & Gold', palette: 'navy', head: 'Playfair Display', body: 'Montserrat', decor: 'frame' },
+  { id: 'blush', name: 'Soft Blush Script', palette: 'blush', head: 'Great Vibes', body: 'Poppins', decor: 'corners' },
+  { id: 'mono', name: 'Modern Black & White', palette: 'mono', head: 'Montserrat', body: 'Montserrat', decor: 'none' },
+  { id: 'dusty', name: 'Dusty Blue Classic', palette: 'dustyblue', head: 'Playfair Display', body: 'Lora', decor: 'frame' },
+  { id: 'burgundy', name: 'Burgundy Romance', palette: 'burgundy', head: 'Pinyon Script', body: 'Cormorant Garamond', decor: 'corners' },
+  { id: 'lavender', name: 'Lavender Dream', palette: 'lavender', head: 'Parisienne', body: 'Quicksand', decor: 'stars' },
+  { id: 'emerald', name: 'Emerald (Ramadan / Eid)', palette: 'emerald', head: 'Reem Kufi', body: 'Lora', decor: 'arch' },
+  { id: 'holiday', name: 'Holiday Cheer', palette: 'holiday', head: 'DM Serif Display', body: 'Poppins', decor: 'scallop' },
+  { id: 'bohoneutral', name: 'Boho Neutral', palette: 'boho', head: 'Cormorant Garamond', body: 'Josefin Sans', decor: 'arch' },
+  { id: 'blackgold', name: 'Luxe Black & Gold', palette: 'blackgold', head: 'Cinzel', body: 'Raleway', decor: 'frame' },
+  { id: 'greige', name: 'Clean Greige Minimal', palette: 'greige', head: 'DM Serif Display', body: 'Inter', decor: 'none' },
+  { id: 'olive', name: 'Earthy Olive Botanical', palette: 'olive', head: 'EB Garamond', body: 'Outfit', decor: 'botanical' },
+  { id: 'mauve', name: 'Dusty Mauve Wedding', palette: 'mauve', head: 'Allura', body: 'Cormorant Garamond', decor: 'corners' },
+  { id: 'coral', name: 'Coral Summer', palette: 'coral', head: 'Pacifico', body: 'Nunito', decor: 'confetti' },
+  { id: 'ocean', name: 'Ocean Teal Planner', palette: 'ocean', head: 'Josefin Sans', body: 'Inter', decor: 'bands' },
+  { id: 'retro', name: 'Retro Mustard', palette: 'mustard', head: 'Abril Fatface', body: 'Outfit', decor: 'dotted' },
+  { id: 'kids', name: 'Bright Kids Fun', palette: 'kids', head: 'Fredoka', body: 'Baloo 2', decor: 'confetti' },
+  { id: 'candy', name: 'Candy Pastel Party', palette: 'candy', head: 'Baloo 2', body: 'Quicksand', decor: 'dotted' },
+  { id: 'pinkparty', name: 'Hot Pink Party', palette: 'pinkparty', head: 'Bebas Neue', body: 'Poppins', decor: 'confetti' },
+  { id: 'forest', name: 'Forest Christmas', palette: 'forest', head: 'Playfair Display', body: 'Lora', decor: 'stars' },
+  { id: 'bulletgrid', name: 'Dot-grid Notebook', palette: 'greige', head: 'Caveat', body: 'Nunito', decor: 'grid' },
 ];
 
 const KEY = 'studio-templates';
@@ -52,11 +65,12 @@ const cleanState = (s = {}) => ({
   palette: PALETTES[s.palette] ? s.palette : 'sage',
   head: FONTS[s.head] ? s.head : 'Playfair Display',
   body: FONTS[s.body] ? s.body : 'Poppins',
-  paper: s.paper === 'A4' ? 'A4' : 'letter',
+  paper: PAPERS[s.paper] ? s.paper : 'letter',
+  decor: DECOR[s.decor] ? s.decor : 'none',
 });
 
 export function downloadTemplate(t) {
-  const data = { format: FORMAT, version: 1, name: t.name, product: t.product || '', state: cleanState(t.state), fonts: (t.fonts || []).filter((f) => FONTS[f]), html: t.html };
+  const data = { format: FORMAT, version: 1, name: t.name, product: t.product || '', state: cleanState(t.state), fonts: (t.fonts || []).filter((f) => FONTS[f]), ai: Boolean(t.ai), html: t.html };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   a.download = `${String(t.name || 'template').replace(/[^\w-]+/g, '-').toLowerCase()}.template.json`;
@@ -110,7 +124,7 @@ export async function importFile(file) {
     let d;
     try { d = JSON.parse(await text()); } catch { throw new Error('This is not a valid template file.'); }
     if (d?.format !== FORMAT || typeof d.html !== 'string') throw new Error('This JSON is not a template exported from this tool.');
-    return { name: d.name || name, product: d.product || '', state: cleanState(d.state), fonts: (d.fonts || []).filter((f) => FONTS[f]), html: sanitizeHtml(d.html) };
+    return { name: d.name || name, product: d.product || '', state: cleanState(d.state), fonts: (d.fonts || []).filter((f) => FONTS[f]), ai: Boolean(d.ai), html: sanitizeHtml(d.html) };
   }
   if (ext === 'html' || ext === 'htm') return { name, product: '', state: cleanState(), fonts: [], html: sanitizeHtml(await text()) };
   if (['png', 'jpg', 'jpeg', 'webp', 'svg'].includes(ext)) {

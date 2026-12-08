@@ -77,7 +77,7 @@ export async function render(view) {
         <ul style="margin:0;padding-left:18px" class="stack">${MISTAKES.map((m) => `<li style="margin-bottom:6px">${esc(m)}</li>`).join('')}</ul></div>
       <div class="card stack" style="gap:10px"><div class="card-head"><h3>Your tools for each side</h3></div>
         <div><b>🧵 Handmade</b><div class="row" style="margin-top:6px"><a class="btn secondary sm" href="#/handmade">${icons.shop} Research niches</a><a class="btn secondary sm" href="#/pricing">${icons.calc} Price it</a><a class="btn secondary sm" href="#/calendar?type=handmade">${icons.calendar} Handmade calendar</a></div></div>
-        <div><b>📄 Digital</b><div class="row" style="margin-top:6px"><a class="btn secondary sm" href="#/digital">${icons.folder} Research niches</a><a class="btn secondary sm" href="#/studio">${icons.brush} Design Studio (no AI)</a><a class="btn secondary sm" href="#/ai-maker">${icons.sparkle} AI Product Maker</a><a class="btn secondary sm" href="#/calendar?type=digital">${icons.calendar} Digital calendar</a></div></div>
+        <div><b>📄 Digital</b><div class="row" style="margin-top:6px"><a class="btn secondary sm" href="#/digital">${icons.folder} Research niches</a><a class="btn secondary sm" href="#/studio">${icons.brush} Design Studio (Canva-style)</a><a class="btn secondary sm" href="#/ai-maker">${icons.sparkle} AI Product Maker</a><a class="btn secondary sm" href="#/calendar?type=digital">${icons.calendar} Digital calendar</a></div></div>
         <div><b>Both</b><div class="row" style="margin-top:6px"><a class="btn secondary sm" href="#/builder">${icons.sparkle} Listing Builder</a><a class="btn secondary sm" href="#/policy">${icons.shield} Policy Checker</a></div></div>
       </div>
     </div>

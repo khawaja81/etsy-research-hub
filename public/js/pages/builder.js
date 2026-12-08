@@ -830,4 +830,14 @@ Minimalist Line Art Print | line art print | abstract wall art | | housewarming 
     }
   });
   drawSaved();
+
+  // Opened from the Design Studio research card (#/builder?auto=1): the form is already filled —
+  // research Etsy and write the listing straight away.
+  if (ctx.params.auto === '1' && mode === 'single') {
+    history.replaceState(null, '', '#/builder');
+    if (form.productType.value.trim()) {
+      $('#form-msg', view).textContent = 'Filled from your Design Studio research — writing the listing…';
+      runSingle({ fresh: true });
+    }
+  }
 }

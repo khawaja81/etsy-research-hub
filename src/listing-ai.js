@@ -7,6 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 // Same rules the browser uses — keeps trademarked / risky market terms out of the prompt entirely.
 import { EtsyPolicy } from '../public/js/builder/policy.js';
 import { SYSTEM as PRODUCT_SYSTEM, SCHEMA as PRODUCT_SCHEMA, userPrompt as productPrompt, normalizeDraft } from '../public/js/ai-product.js';
+import { STUDIO_SYSTEM, studioSchema, studioPrompt, normalizeStudio } from '../public/js/studio-ai.js';
 
 const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
 // Newest free-tier Flash model first; the older one is a fallback if the first is unavailable or rate-limited.
@@ -160,6 +161,17 @@ export async function writeProduct(input) {
   const content = productPrompt(input);
   const raw = provider === 'gemini' ? await writeWithGemini(content, PRODUCT_SYSTEM, PRODUCT_SCHEMA) : await writeWithClaude(content, PRODUCT_SYSTEM, PRODUCT_SCHEMA);
   return normalizeDraft(raw);
+}
+
+// Design Studio assistant: fills a template's text fields from the seller's own direction.
+// The banned-content / blocked-template check happens in the route before this is called.
+export async function writeStudio(input) {
+  const provider = aiProvider();
+  if (!provider) throw new AiError('AI is not set up. Add ANTHROPIC_API_KEY (Claude) or a free GEMINI_API_KEY to the environment.', 503, 'AI_NOT_CONFIGURED');
+  const schema = studioSchema(input.fields.map((f) => f.id));
+  const content = studioPrompt(input);
+  const raw = provider === 'gemini' ? await writeWithGemini(content, STUDIO_SYSTEM, schema) : await writeWithClaude(content, STUDIO_SYSTEM, schema);
+  return normalizeStudio(raw, input);
 }
 
 // ---------- Google Gemini (free tier) — REST generateContent, no extra package ----------

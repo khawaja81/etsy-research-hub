@@ -152,6 +152,9 @@ function renderResults(out, data, ctx) {
     </div>
 
     <div class="tiles">
+      ${tile('Avg searches / month', data.erank?.avg_searches != null ? compact(data.erank.avg_searches) : '—', data.erank?.avg_searches != null ? `${esc(data.erank.searches_band)} · ≈ ${compact(data.erank.avg_clicks)} clicks · ${fmt(data.erank.ctr, 1)}% CTR` : 'not enough data', {
+        info: 'Estimated Etsy searches per month for this phrase. Etsy does not publish search volume — this is modelled from how many listings compete for the phrase and how much traffic the top listings get. Full breakdown in “Keyword metrics” below.',
+      })}
       ${tile('Active listings', compact(data.total_count), scoreBadge(sc.competition_label + ' competition', sc.competition, true), {
         info: 'Total active Etsy listings matching this search (official Etsy API). More listings = more sellers to beat.',
       })}
@@ -177,7 +180,7 @@ function renderResults(out, data, ctx) {
       })}
     </div>
 
-    ${seoSection(data.seo, n)}
+    ${seoSection(data.seo, n, data.erank)}
 
     <div class="grid grid-2">
       <div class="card">
@@ -308,6 +311,11 @@ function renderResults(out, data, ctx) {
     if (act === 'save') {
       saveKeyword(q, {
         count: data.total_count,
+        searches: data.erank?.avg_searches ?? null,
+        clicks: data.erank?.avg_clicks ?? null,
+        ctr: data.erank?.ctr ?? null,
+        difficulty: data.erank?.difficulty ?? null,
+        difficulty_label: data.erank?.difficulty_label ?? null,
         opportunity: sc.opportunity,
         demand: sc.demand,
         competition: sc.competition,

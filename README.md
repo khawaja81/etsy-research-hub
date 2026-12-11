@@ -8,9 +8,9 @@ An Etsy research website: keyword research, keyword ideas, competitor listing & 
 |---|---|---|
 | **Listing Builder** | Reads **live Etsy search data** for your keyword (competition, demand, price sweet spot, most-used tags & title phrases, fastest-growing listings) and writes a unique listing — 3 titles, 13 tags, description, materials, photo alt text — with the built-in writer or the optional AI writer. Every listing is policy-checked (score, auto-fix) and compared with your saved listings for uniqueness. **Bulk mode** writes many products in one run (≈2 Etsy calls each) with CSV export | For live data (works without, from your details only) |
 | **Policy Checker** | Paste any listing: title/tag limits, trademarks, medical claims, off-Etsy contact info, "vintage"/"handmade" claims, AI disclosure — with auto-fix | No |
-| **Keyword Research** | Total active listings (competition), opportunity / demand / competition scores, price distribution and "sweet spot", top competitor tags, title words and 2–3-word phrases, listing age, top shops, categories, materials, a full listings table with CSV export. Filters: price, category, shop location, sort, 100–300 listings | Yes |
-| **Keyword Ideas** | Long-tail ideas from Google autocomplete, "etsy …" searches, and Amazon autocomplete. Modes: basic, Etsy buyer modifiers, A–Z, and intent words. One-click Etsy competition check per keyword | Only for the competition check |
-| **Compare Keywords** | Up to 5 keywords side by side, with the best value in each row highlighted | Yes |
+| **Keyword Research** | **eRank-style keyword metrics** (estimated average monthly searches with a range, average clicks, average CTR, keyword difficulty / KD with grade, long-tail score, 12-month search-interest trend with peak month and "list by" date), total active listings (competition), opportunity / demand / competition scores, price distribution and "sweet spot", top competitor tags, title words and 2–3-word phrases, listing age, top shops, categories, materials, a full listings table with CSV export. Filters: price, category, shop location, sort, 100–300 listings | Yes |
+| **Keyword Ideas** | Long-tail ideas from Google autocomplete, "etsy …" searches, and Amazon autocomplete. Modes: basic, Etsy buyer modifiers, A–Z, and intent words. One click fills in estimated monthly searches, clicks, CTR, competition, KD and trend for each keyword (1 Etsy call each) | Only for the metrics check |
+| **Compare Keywords** | Up to 5 keywords side by side — estimated searches, clicks, CTR, KD, long-tail score and trend plus competition, prices and tags — with the best value in each row highlighted | Yes |
 | **Listing Analyzer** | Any listing's tags, views, favorites, favorite rate, reviews per month, SEO audit, and a **rank checker** that finds where the listing ranks for each of its tags | Yes |
 | **Shop Analyzer** | Sales, sales per day, estimated revenue, rating, best sellers inferred from recent reviews, review momentum, tags and prices used across the shop | Yes |
 | **Title & Tag Grader** | Live SEO score for title, 13 tags and description. "Get tag ideas" pulls tags from top competitors | Only for tag ideas |
@@ -18,13 +18,29 @@ An Etsy research website: keyword research, keyword ideas, competitor listing & 
 | **Seasonal Calendar** | Upcoming shopping events with All / Digital / Handmade views: "list by" dates, and for handmade the making time and last safe order date | No |
 | **My Shop** | Connect your own shop by name (public data, no Etsy login): health score with fixes, listings to fix, your strongest niche checked against the live market | Yes |
 | **Sialkot view** | In Winner Finder and on the Handmade / Digital research pages: what is left per sale after Etsy fees and shipping from Pakistan (your own courier rates), plus how many Pakistani shops already sell in the niche and what they charge | Yes |
-| **Winner Finder** | Scans built-in Sialkot / handmade / digital / seasonal ideas (or your own list) in one click and ranks them by a "win score" for a new shop; drills into easier long-tail sub-niches | Yes |
+| **Winner Finder** | Scans built-in Sialkot / handmade / digital / seasonal ideas (or your own list) in one click and ranks them by a "win score" for a new shop, with estimated monthly searches and KD per idea; drills into easier long-tail sub-niches | Yes |
 | **AI Product Maker** | Seller's idea → AI drafts the words of a printable → seller edits → print-ready PDF, with Etsy AI-policy guard rails (banned types refused, edit meter, disclosure text, creation record) | No (AI key optional — a copy-prompt mode works with any AI chat) |
 | **Design Studio** | 66 printable templates (incl. Etsy bestsellers: savings challenges, word searches, shower games, tracing worksheets, wall art in all frame sizes, finance / reading / travel / baby trackers, planner stickers, year calendars, classroom cards) with a Canva-style editor: element library (original graphics, frames, dividers), text styles, uploads, page backgrounds, pages & layers panels, drag / resize / rotate with snap guides, keyboard shortcuts, 23 looks, 32 open-license fonts, page decorations. Export print-ready PDF or 300 DPI PNG/JPG. Optional **Claude assistant** drafts the words of the text fields from the seller's own direction (Etsy-banned content and fact-based templates refused; disclosure tracked). **Research autopilot:** one click ranks all templates by live Etsy data + season ("Deep scan" also finds the best narrower niche inside each template — about 7 Etsy calls per template, saved in the browser); every template gets an automatic research card (verdict, price to charge, season, how to sell, easier niches checked for real digital demand) and **Write my listing automatically** fills and runs the Listing Builder | Research: yes. Claude assistant: `ANTHROPIC_API_KEY`, or the free copy-prompt mode with claude.ai |
 | **Digital + Handmade Shop** | Guide to selling both from one Etsy shop | No |
-| **Saved Keywords** | Your shortlist with notes, refresh and CSV export (saved in the browser) | Only for refresh |
+| **Saved Keywords** | Your shortlist with estimated monthly searches, CTR and KD, notes, refresh and CSV export (saved in the browser) | Only for refresh |
 
-> Etsy does not publish search volume or per-listing sales. Demand and opportunity scores are estimates built from real engagement data (favorites, views per day) and listing counts. Best sellers are inferred from recent reviews.
+> Etsy does not publish search volume, clicks, click-through rate or per-listing sales. Average searches / clicks / CTR, demand, opportunity and difficulty are **estimates** built from what Etsy does publish (listing counts, views, favorites, listing age, titles and tags) — see [How the eRank-style numbers are worked out](#how-the-erank-style-numbers-are-worked-out). Best sellers are inferred from recent reviews.
+
+## How the eRank-style numbers are worked out
+
+eRank licenses Etsy search data; the Etsy Open API does not expose it. So `src/erank.js` models it from public data, and every constant it uses sits in one `CAL` object at the top of that file.
+
+| Metric | How it is produced |
+|---|---|
+| **Avg searches / month** | A **supply anchor** — sellers pile into what sells, so monthly searches scale sub-linearly with the number of active listings competing for the phrase (`0.4 x listings^0.82`) — multiplied by an **engagement correction**: how much traffic the top 48 listings actually get (views/day and favorites/day), taken as an *interquartile mean* so one 3-million-view outlier or a page of dead listings cannot move the number. The correction is bounded (0.5x-2.2x), because Etsy's view counts are sparse and the API's ordering is not the website's ranking. Shown rounded to 2 significant figures with a low-high range. |
+| **Avg clicks / month** | Searches x CTR — the clicks the whole search sends to listings each month, shared by every listing that ranks. |
+| **Avg CTR** | Modelled: 30% for a one-word query, +8 points per extra word (specific phrases are shopped, one word is browsed), adjusted by the median favorites-per-view of the top listings. |
+| **Keyword difficulty (KD)** | 35% number of competing listings, 25% strength (favorites) of the top listings, 20% how many already target the exact phrase in their titles and tags, 20% size of the shops ranking. On the cheap one-call paths the shop term is unavailable, so the other three weights are rescaled and the same keyword scores the same KD everywhere. Grades A-F. |
+| **Search trend (12 months)** | Etsy's own Q4 shopping curve, blended 25/75 with a seasonal curve when the keyword matches one of 17 themes (Christmas, Halloween, Valentine's, Mother's/Father's Day, Easter, wedding, graduation, back to school, summer, winter...), then tilted up or down by how many young listings already rank. Direction compares the 3 months ahead with the 3 months just gone, so a season reads as *rising* before its peak and *falling* after it. |
+| **Long-tail score** | 40% specificity (word count), 35% room to rank, 25% whether the volume sits near the sweet spot of ~1,200 searches/month. |
+| **Confidence** | `high` when a full page of listings reported traffic, `low` when the engagement correction had to be clamped — i.e. the figure is resting on listing counts alone. |
+
+Use these to rank keywords **against each other**. They are modelled comparisons, not measured counts, and the UI labels them that way.
 
 ---
 
@@ -107,7 +123,7 @@ Every page needs a login. Visitors see the **Log in / Sign up** screen at `/logi
 
 Etsy apps have a daily request limit, shown on the **API Setup** page.
 - Keyword analysis costs about 2 calls per 100 listings.
-- A competition check costs 1 call.
+- A keyword metrics / competition check (Keyword Ideas, Saved Keywords) costs 1 call.
 - A shop analysis costs about 4 calls.
 - A rank check costs 1–3 calls per keyword.
 
@@ -118,7 +134,8 @@ Repeat searches within the cache window are free.
 ```
 server.js            Express server + REST API (/api/*)
 src/etsy.js          Etsy API client (auth, rate limit, retries, cache, usage tracking)
-src/analyze.js       Statistics: prices, tags, n-grams, shops, scores, reviews
+src/analyze.js       Statistics: prices, tags, n-grams, shops, scores, SEO difficulty, reviews
+src/erank.js         eRank-style estimates: avg searches, clicks, CTR, KD, 12-month trend, long-tail score
 src/suggest.js       Keyword ideas (Google / "etsy …" / Amazon autocomplete)
 src/auth.js          Login, sign up, sessions and admin user management
 src/fx.js            Currency conversion to USD (open.er-api.com, cached 12h)

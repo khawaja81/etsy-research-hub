@@ -264,7 +264,7 @@ function renderResults(out, data, ctx) {
 
     <div id="hm-sialkot"></div>
 
-    ${seoSection(data.seo, n)}
+    ${seoSection(data.seo, n, data.erank)}
 
     ${niche?.sialkot ? sialkotCard() : ''}
     ${niche ? rulesCard(`<div class="notice ${RISK[niche.risk][1]}" style="margin-bottom:12px"><div class="icon">🧾</div><div><h3>${esc(niche.name)}: ${RISK[niche.risk][0].toLowerCase()}</h3><p>${esc(niche.note)}</p></div></div>`) : rulesCard()}

@@ -443,13 +443,21 @@ export function seoMetrics(query, totalCount, listings, summary) {
   const tagMatch = share(top, (l) => l.tags.some((t) => hasAll(t)));
 
   const medFav = stat(top.map((l) => l.favorites)).median ?? 0;
-  const medShopSales = stat(top.map((l) => l.shop_sales)).median ?? 0;
-  const bigShops = share(top, (l) => (l.shop_sales || 0) >= 10000);
+  const salesStat = stat(top.map((l) => l.shop_sales));
+  // Shop data is only attached when listings are enriched (/api/keyword). On the cheap one-call
+  // paths (/api/count, /api/scout) it is missing, so the authority term is dropped and the other
+  // three weights are rescaled — the same keyword then scores the same difficulty everywhere.
+  const salesKnown = salesStat.count >= Math.max(5, Math.round(top.length * 0.3));
+  const medShopSales = salesKnown ? salesStat.median ?? 0 : null;
+  const bigShops = salesKnown ? share(top, (l) => (l.shop_sales || 0) >= 10000) : null;
   const competition = Math.round(clamp((Math.log10(Math.max(totalCount || 1, 1)) - 2) * 25));
   const optimization = Math.round((titleExact + tagMatch) / 2);
   const strength = Math.round(clamp(25 * Math.log10(1 + medFav)));
-  const authority = Math.round(clamp(20 * Math.log10(1 + medShopSales)));
-  const difficulty = Math.round(clamp(0.35 * competition + 0.2 * optimization + 0.25 * strength + 0.2 * authority));
+  const authority = salesKnown ? Math.round(clamp(20 * Math.log10(1 + medShopSales))) : null;
+  const w = salesKnown ? { c: 0.35, o: 0.2, s: 0.25, a: 0.2 } : { c: 0.44, o: 0.25, s: 0.31, a: 0 };
+  const difficulty = Math.round(
+    clamp(w.c * competition + w.o * optimization + w.s * strength + w.a * (authority || 0))
+  );
   const diffLabel = difficulty < 30 ? 'Easy' : difficulty < 50 ? 'Moderate' : difficulty < 70 ? 'Hard' : 'Very hard';
 
   const rates = top.filter((l) => isNum(l.views) && l.views > 0 && isNum(l.favorites)).map((l) => (l.favorites / l.views) * 100);

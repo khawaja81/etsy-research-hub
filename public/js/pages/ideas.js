@@ -1,4 +1,4 @@
-import { $, esc, api, loading, errorBox, compact, fmtInt, dataTable, runPool, copyText, saveKeyword, toast, scoreBadge } from '../ui.js';
+import { $, esc, api, loading, errorBox, compact, fmt, fmtInt, dataTable, runPool, copyText, saveKeyword, toast, scoreBadge, tipAttr } from '../ui.js';
 import { icons } from '../icons.js';
 
 const MODES = [
@@ -66,7 +66,20 @@ export async function render(view, ctx) {
   }
   if (!ctx.alive()) return;
 
-  const all = data.results.map((r) => ({ ...r, count: null, competition: null, median_favorites: null, score: null, status: '' }));
+  const all = data.results.map((r) => ({
+    ...r,
+    count: null,
+    competition: null,
+    median_favorites: null,
+    score: null,
+    searches: null,
+    clicks: null,
+    ctr: null,
+    difficulty: null,
+    difficulty_label: null,
+    trend: null,
+    status: '',
+  }));
   if (!all.length) {
     out.innerHTML = `<div class="card empty"><h2>No suggestions found</h2><p>Try a shorter or more common seed keyword.</p></div>`;
     return;
@@ -84,9 +97,9 @@ export async function render(view, ctx) {
         </div>
       </div>
       <div class="row" style="margin-bottom:12px">
-        <button class="btn sm" id="check-btn">Check Etsy competition</button>
+        <button class="btn sm" id="check-btn">Check searches &amp; competition</button>
         <button class="btn secondary sm" id="copy-btn">Copy keywords</button>
-        <span class="muted small" id="check-note">Uses 1 Etsy API call per keyword (first 40 shown).</span>
+        <span class="muted small" id="check-note">Estimated monthly searches, clicks, CTR and difficulty. 1 Etsy API call per keyword (first 40 shown).</span>
       </div>
       <div class="progress hidden" id="prog"><span style="width:0%"></span></div>
       <div id="ideas-table" style="margin-top:12px"></div>
@@ -110,7 +123,26 @@ export async function render(view, ctx) {
       num: true,
       render: (r) => (r.count != null ? compact(r.count) : r.status === 'error' ? '<span class="muted">error</span>' : `<button class="btn secondary xs" data-check>${r.status === 'loading' ? '…' : 'Check'}</button>`),
     },
+    {
+      key: 'searches',
+      label: 'Avg searches/mo',
+      num: true,
+      render: (r) =>
+        r.searches != null
+          ? `<b ${tipAttr(`Estimated ${fmtInt(r.searches)} Etsy searches a month. Modelled from competing listings + how much traffic the top listings get — not a measured count.`)}>${compact(r.searches)}</b>`
+          : '',
+    },
+    { key: 'clicks', label: 'Avg clicks/mo', num: true, render: (r) => (r.clicks != null ? compact(r.clicks) : '') },
+    { key: 'ctr', label: 'CTR', num: true, render: (r) => (r.ctr != null ? `${fmt(r.ctr, 1)}%` : '') },
     { key: 'competition', label: 'Competition', render: (r) => (r.competition ? scoreBadge(r.competition, r.count != null ? Math.max(0, Math.min(100, (Math.log10(Math.max(r.count, 1)) - 2) * 25)) : null, true) : '') },
+    {
+      key: 'difficulty',
+      label: 'KD',
+      num: true,
+      render: (r) => (r.difficulty != null ? `${r.difficulty} ${scoreBadge(r.difficulty_label, r.difficulty, true)}` : ''),
+      csv: (r) => (r.difficulty != null ? `${r.difficulty} ${r.difficulty_label}` : ''),
+    },
+    { key: 'trend', label: 'Trend', render: (r) => (r.trend ? `<span class="badge ${r.trend === 'Rising' ? 'good' : r.trend === 'Falling' ? 'bad' : ''}">${esc(r.trend)}</span>` : ''), csv: (r) => r.trend || '' },
     { key: 'median_favorites', label: 'Top favs', num: true, render: (r) => fmtInt(r.median_favorites) },
     { key: 'score', label: 'Quick score', num: true, render: (r) => (r.score != null ? `<b>${r.score}</b>` : '') },
     { key: '', label: '', sortable: false, csv: false, render: () => `<button class="btn ghost xs" data-save title="Save keyword">☆</button>` },
@@ -146,7 +178,20 @@ export async function render(view, ctx) {
         async (r) => {
           try {
             const c = await api('/api/count', { q: r.keyword });
-            Object.assign(r, { count: c.count, competition: c.competition, median_favorites: c.median_favorites, status: 'done' });
+            const e = c.erank || {};
+            Object.assign(r, {
+              count: c.count,
+              competition: c.competition,
+              median_favorites: c.median_favorites,
+              searches: e.avg_searches ?? null,
+              clicks: e.avg_clicks ?? null,
+              ctr: e.ctr ?? null,
+              difficulty: e.difficulty ?? null,
+              difficulty_label: e.difficulty_label ?? null,
+              trend: e.trend?.direction ?? null,
+              long_tail: e.long_tail_score ?? null,
+              status: 'done',
+            });
             r.score = quickScore(c.count, c.median_favorites);
           } catch (err) {
             r.status = 'error';

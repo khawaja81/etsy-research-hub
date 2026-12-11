@@ -208,7 +208,7 @@ function renderResults(out, data, ctx) {
 
     <div id="dg-sialkot"></div>
 
-    ${seoSection(data.seo, n)}
+    ${seoSection(data.seo, n, data.erank)}
 
     ${risk ? aiPolicyCard(`<div class="notice ${RISK[risk.risk][1]}" style="margin-bottom:12px"><div class="icon">🤖</div><div>
       <h3>${esc(risk.name)}: ${RISK[risk.risk][0].toLowerCase()}</h3><p>${esc(risk.note)}</p></div></div>`) : aiPolicyCard()}

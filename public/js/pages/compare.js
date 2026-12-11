@@ -66,6 +66,12 @@ export async function render(view, ctx) {
     };
     const mark = (v, b) => (b != null && v === b ? ' style="background:var(--good-soft);font-weight:700"' : '');
     const rows = [
+      ['Avg searches / month', (d) => d.erank?.avg_searches, (v) => (v == null ? '—' : `<b>${compact(v)}</b>`), true, 'Estimated Etsy searches per month. Etsy publishes no search volume — modelled from competing listings plus the traffic the top listings get.'],
+      ['Avg clicks / month', (d) => d.erank?.avg_clicks, (v) => compact(v), true, 'Searches × click-through rate: the clicks the whole search sends to listings each month.'],
+      ['Avg CTR', (d) => d.erank?.ctr, (v) => (v == null ? '—' : `${fmt(v, 1)}%`), true, 'Clicks per 100 searches. Specific phrases are shopped, one-word phrases are browsed.'],
+      ['Keyword difficulty (KD)', (d) => d.erank?.difficulty, (v, d) => (v == null ? '—' : `${v}/100 ${scoreBadge(d.erank.difficulty_label, v, true)}`), false, 'Lower = easier to reach page 1'],
+      ['Long-tail score', (d) => d.erank?.long_tail_score, (v, d) => (v == null ? '—' : `${v}/100 <span class="muted small">${esc(d.erank.long_tail_label)}</span>`), true],
+      ['Search trend', () => null, (_, d) => (d.erank?.trend ? `${esc(d.erank.trend.direction)}<div class="muted small">peak ${esc(d.erank.trend.peak_month)}</div>` : '—'), null, 'Where demand heads over the next 3 months, and the peak month in the next 12.'],
       ['Active listings', (d) => d.total_count, (v) => compact(v), false, 'Fewer = less competition'],
       ['Competition', (d) => d.scores.competition, (v, d) => `${v}/100 ${scoreBadge(d.scores.competition_label, v, true)}`, false],
       ['Demand score', (d) => d.scores.demand, (v) => (v == null ? '—' : `${v}/100`), true, 'From favorites & views/day of the top 48'],

@@ -16,7 +16,7 @@ export async function render(view, ctx) {
 
   out.innerHTML = `<div class="card">
     <div class="row" style="margin-bottom:12px">
-      <button class="btn sm" id="refresh">Refresh competition</button>
+      <button class="btn sm" id="refresh">Refresh searches &amp; competition</button>
       <button class="btn secondary sm" id="copy">Copy all</button>
       <button class="btn secondary sm" id="compare">Compare first 5</button>
       <span class="spacer"></span>
@@ -29,7 +29,10 @@ export async function render(view, ctx) {
   let table;
   const columns = [
     { key: 'keyword', label: 'Keyword', render: (r) => `<a href="#/keyword?q=${encodeURIComponent(r.keyword)}"><b>${esc(r.keyword)}</b></a>` },
+    { key: 'searches', label: 'Avg searches/mo', num: true, render: (r) => (r.searches != null ? `<b>${compact(r.searches)}</b>` : '—') },
+    { key: 'ctr', label: 'CTR', num: true, render: (r) => (r.ctr != null ? `${Math.round(r.ctr * 10) / 10}%` : '—') },
     { key: 'count', label: 'Etsy listings', num: true, render: (r) => compact(r.count) },
+    { key: 'difficulty', label: 'KD', num: true, render: (r) => (r.difficulty != null ? `${r.difficulty} ${scoreBadge(r.difficulty_label || '', r.difficulty, true)}` : '—'), csv: (r) => (r.difficulty != null ? `${r.difficulty} ${r.difficulty_label || ''}` : '') },
     { key: 'opportunity', label: 'Opportunity', num: true, render: (r) => (r.opportunity != null ? `${r.opportunity} ${scoreBadge(r.opportunity >= 70 ? 'Great' : r.opportunity >= 50 ? 'Good' : r.opportunity >= 30 ? 'Fair' : 'Tough', r.opportunity)}` : '—') },
     { key: 'median_price', label: 'Median price', num: true, render: (r) => (r.median_price != null ? money(r.median_price, r.currency || 'USD') : '—') },
     { key: 'median_favorites', label: 'Median favs', num: true, render: (r) => fmtInt(r.median_favorites) },
@@ -65,7 +68,17 @@ export async function render(view, ctx) {
     try {
       await runPool(list, 2, async (r) => {
         const c = await api('/api/count', { q: r.keyword });
-        Object.assign(r, { count: c.count, median_favorites: c.median_favorites ?? r.median_favorites, updated_at: new Date().toISOString() });
+        const e = c.erank || {};
+        Object.assign(r, {
+          count: c.count,
+          median_favorites: c.median_favorites ?? r.median_favorites,
+          searches: e.avg_searches ?? r.searches ?? null,
+          clicks: e.avg_clicks ?? r.clicks ?? null,
+          ctr: e.ctr ?? r.ctr ?? null,
+          difficulty: e.difficulty ?? r.difficulty ?? null,
+          difficulty_label: e.difficulty_label ?? r.difficulty_label ?? null,
+          updated_at: new Date().toISOString(),
+        });
       }, (done, total) => ($('span', prog).style.width = `${(done / total) * 100}%`));
     } catch (err) {
       $('#err', out).innerHTML = errorBox(err);

@@ -124,6 +124,7 @@ export async function render(view, ctx) {
         <div class="muted small">${TYPE[r.type] || ''}${sub ? '' : ` · ${esc(r.source || '')}`}</div></td>
       <td>${winBadge(scoreOf(r))}${sk.on && r.win != null ? `<div class="muted small">market ${r.win}</div>` : ''}</td>
       <td class="num">${compact(r.count)}<div class="muted small">${esc(r.competition)}</div></td>
+      <td class="num">${r.searches != null ? compact(r.searches) : '—'}${r.difficulty != null ? `<div class="muted small">KD ${r.difficulty}${r.trend && r.trend !== 'Steady' ? ` · ${esc(r.trend.toLowerCase())}` : ''}</div>` : ''}</td>
       <td class="num">${r.median_favorites ?? '—'}</td>
       <td class="num">${r.sample ? `${r.new_winners}/${r.sample}` : '—'}</td>
       <td class="num">${r.median_price_usd != null ? money(r.median_price_usd, 'USD') : '—'}</td>
@@ -132,7 +133,7 @@ export async function render(view, ctx) {
       <td class="small" style="min-width:220px">${why.good.length ? `<div>✅ ${esc(why.good[0])}</div>` : ''}${why.bad.length ? `<div class="muted">⚠️ ${esc(why.bad[0])}</div>` : ''}</td>
       <td style="white-space:nowrap">${sub ? '' : '<button class="btn secondary xs" data-drill>Easier sub-niches</button> '}<button class="btn ghost xs" data-save>${isSaved(r.q) ? '★' : '☆ Save'}</button></td></tr>`;
   };
-  const tableHtml = (list, sub = false) => `<div class="table-wrap"><table class="data"><thead><tr><th>Product idea</th><th>${sk.on ? 'Sialkot score' : 'Win score'}</th><th class="num">Listings</th><th class="num" title="Median favorites of the top listings — buyer interest">Median favs</th><th class="num" title="Top listings under 6 months old with 10+ favorites — proof a newcomer can break in">New winners</th><th class="num">Median price</th>${sk.on ? '<th class="num" title="From one sale at the median price, after Etsy fees and shipping from Pakistan — before materials and labour">Left after fees + shipping</th><th class="num" title="Listings from shops located in Pakistan, and their share of all listings">🇵🇰 listings</th>' : ''}<th>Why</th><th></th></tr></thead>
+  const tableHtml = (list, sub = false) => `<div class="table-wrap"><table class="data"><thead><tr><th>Product idea</th><th>${sk.on ? 'Sialkot score' : 'Win score'}</th><th class="num">Listings</th><th class="num" title="Estimated Etsy searches per month, with keyword difficulty (KD) below. Etsy publishes no search volume — both are modelled from public listing data.">Avg searches/mo</th><th class="num" title="Median favorites of the top listings — buyer interest">Median favs</th><th class="num" title="Top listings under 6 months old with 10+ favorites — proof a newcomer can break in">New winners</th><th class="num">Median price</th>${sk.on ? '<th class="num" title="From one sale at the median price, after Etsy fees and shipping from Pakistan — before materials and labour">Left after fees + shipping</th><th class="num" title="Listings from shops located in Pakistan, and their share of all listings">🇵🇰 listings</th>' : ''}<th>Why</th><th></th></tr></thead>
     <tbody>${list.map((r) => rowHtml(r, sub)).join('')}</tbody></table></div>`;
 
   function paint() {

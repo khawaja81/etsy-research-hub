@@ -25,6 +25,7 @@ import {
   reviewStats,
   competitionLabel,
 } from './src/analyze.js';
+import { erankMetrics } from './src/erank.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -169,12 +170,22 @@ app.get(
     const { count, raw } = await fetchSearch(params, depth);
     const listings = await enrich(raw);
     const summary = summarize(listings);
+    const scores = keywordScores(count, listings);
+    const seo = seoMetrics(params.keywords, count, listings, summary);
     res.json({
       query: params.keywords,
       params: { ...params, depth },
       total_count: count,
-      scores: keywordScores(count, listings),
-      seo: seoMetrics(params.keywords, count, listings, summary),
+      scores,
+      seo,
+      erank: erankMetrics({
+        query: params.keywords,
+        totalCount: count,
+        listings,
+        summary,
+        seo,
+        newShare: scores.new_listing_share,
+      }),
       summary,
       listings,
       generated_at: new Date().toISOString(),
@@ -197,14 +208,24 @@ app.get(
     const all = await enrich(raw);
     const listings = all.filter((l) => l.is_digital);
     const summary = summarize(listings);
+    const scores = keywordScores(count, listings);
+    const seo = seoMetrics(params.keywords, count, listings, summary);
     res.json({
       query: params.keywords,
       query_used,
       total_count: count,
       sample_size: all.length,
       digital_share: all.length ? Math.round((listings.length / all.length) * 1000) / 10 : 0,
-      scores: keywordScores(count, listings),
-      seo: seoMetrics(params.keywords, count, listings, summary),
+      scores,
+      seo,
+      erank: erankMetrics({
+        query: params.keywords,
+        totalCount: count,
+        listings,
+        summary,
+        seo,
+        newShare: scores.new_listing_share,
+      }),
       summary,
       listings,
       generated_at: new Date().toISOString(),
@@ -239,6 +260,8 @@ app.get(
     const summary = summarize(listings);
     const share = (fn) => (all.length ? Math.round((all.filter(fn).length / all.length) * 1000) / 10 : 0);
     const proc = listings.map((l) => (l.processing_min != null && l.processing_max != null ? (l.processing_min + l.processing_max) / 2 : null)).filter((n) => n != null).sort((a, b) => a - b);
+    const handmadeScores = keywordScores(count, listings);
+    const handmadeSeo = seoMetrics(params.keywords, count, listings, summary);
     res.json({
       query: params.keywords,
       total_count: count,
@@ -253,8 +276,16 @@ app.get(
         personalizable: listings.length ? Math.round((listings.filter((l) => l.is_personalizable).length / listings.length) * 1000) / 10 : 0,
       },
       processing_median_days: proc.length ? proc[Math.floor(proc.length / 2)] : null,
-      scores: keywordScores(count, listings),
-      seo: seoMetrics(params.keywords, count, listings, summary),
+      scores: handmadeScores,
+      seo: handmadeSeo,
+      erank: erankMetrics({
+        query: params.keywords,
+        totalCount: count,
+        listings,
+        summary,
+        seo: handmadeSeo,
+        newShare: handmadeScores.new_listing_share,
+      }),
       summary,
       listings,
       generated_at: new Date().toISOString(),
@@ -262,21 +293,30 @@ app.get(
   })
 );
 
-// Lightweight: just the number of active listings for a keyword (competition).
+// Lightweight keyword row (one Etsy call): competition plus the eRank-style estimates — average
+// monthly searches, clicks, CTR, difficulty and the 12-month trend. Used by Keyword Ideas and
+// Saved Keywords, where one API call per keyword is the budget.
 app.get(
   '/api/count',
   wrap(async (req, res) => {
     const params = searchParams(req.query);
     if (!params.keywords) return res.status(400).json({ error: 'Enter a keyword', code: 'BAD_REQUEST' });
     // limit=100 so the call shares cache with keyword analysis / rank checks
-    const body = await etsy.searchListings({ ...params, limit: 100, offset: 0 });
-    const top = (body.results || []).slice(0, 48);
-    const favs = top.map((l) => l.num_favorers).filter((n) => typeof n === 'number').sort((a, b) => a - b);
+    const [body, rates] = await Promise.all([
+      etsy.searchListings({ ...params, limit: 100, offset: 0 }),
+      getUsdRates().catch(() => null),
+    ]);
+    const count = body.count ?? 0;
+    const listings = (body.results || []).map((l, i) => normalizeListing(l, { rates, rank: i + 1 }));
+    const top = listings.slice(0, 48);
+    const favs = top.map((l) => l.favorites).filter((n) => typeof n === 'number').sort((a, b) => a - b);
+    const seo = seoMetrics(params.keywords, count, listings, null);
     res.json({
       keyword: params.keywords,
-      count: body.count ?? 0,
-      competition: competitionLabel(body.count),
+      count,
+      competition: competitionLabel(count),
       median_favorites: favs.length ? favs[Math.floor(favs.length / 2)] : null,
+      erank: erankMetrics({ query: params.keywords, totalCount: count, listings, seo }),
     });
   })
 );
@@ -335,6 +375,8 @@ app.get(
         winners: pkList.filter((l) => (l.favorites ?? 0) >= 10).length,
       };
     }
+    const scoutSeo = seoMetrics(params.keywords, count, listings, null);
+    const scoutErank = erankMetrics({ query: params.keywords, totalCount: count, listings, seo: scoutSeo });
     res.json({
       keyword: params.keywords,
       query_used,
@@ -342,6 +384,13 @@ app.get(
       count,
       competition: scores.competition_label,
       sample: top.length,
+      searches: scoutErank.avg_searches,
+      clicks: scoutErank.avg_clicks,
+      ctr: scoutErank.ctr,
+      difficulty: scoutErank.difficulty,
+      difficulty_label: scoutErank.difficulty_label,
+      trend: scoutErank.trend.direction,
+      season: scoutErank.trend.season,
       match_share: all.length ? Math.round((listings.length / all.length) * 100) : 0,
       demand: scores.demand,
       median_favorites: median(top.map((l) => l.favorites)),

@@ -133,6 +133,8 @@ async function rawRequest(url, attempt = 0) {
         ? 'NOT_FOUND'
         : res.status === 429
         ? 'RATE_LIMIT'
+        : res.status === 400 && /offset exceeds/i.test(msg)
+        ? 'OFFSET_LIMIT' // API-key-only (non-OAuth) apps may only read the first page of results
         : 'ETSY_ERROR';
     throw new EtsyError(msg, res.status, code);
   }

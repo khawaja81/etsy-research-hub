@@ -95,12 +95,24 @@ function searchParams(q) {
   };
 }
 
+// Etsy refuses deep offsets for API-key-only apps ("Offset exceeds the maximum allowed for anonymous
+// requests"). Past the first page that just means "no more results": keep what was already fetched.
+async function nextPage(offset, load) {
+  try {
+    return await load();
+  } catch (err) {
+    if (offset > 0 && err instanceof EtsyError && err.code === 'OFFSET_LIMIT') return null;
+    throw err;
+  }
+}
+
 async function fetchSearch(params, depth) {
   const pages = Math.max(1, Math.min(3, Math.ceil(depth / 100)));
   let count = 0;
   const raw = [];
   for (let p = 0; p < pages; p++) {
-    const body = await etsy.searchListings({ ...params, limit: 100, offset: p * 100 });
+    const body = await nextPage(p * 100, () => etsy.searchListings({ ...params, limit: 100, offset: p * 100 }));
+    if (!body) break;
     count = body.count ?? count;
     raw.push(...(body.results || []));
     if ((body.results || []).length < 100) break;
@@ -475,7 +487,8 @@ app.get(
 
     const raw = [];
     for (let offset = 0; offset < depth; offset += 100) {
-      const body = await etsy.getShopListings(shop.id, { limit: 100, offset, sort_on: sort });
+      const body = await nextPage(offset, () => etsy.getShopListings(shop.id, { limit: 100, offset, sort_on: sort }));
+      if (!body) break;
       raw.push(...(body.results || []));
       if ((body.results || []).length < 100) break;
     }
@@ -521,7 +534,8 @@ app.get(
     const shop = normalizeShop(shopRaw);
     const raw = [];
     for (let offset = 0; offset < 200; offset += 100) {
-      const body = await etsy.getShopListings(shop.id, { limit: 100, offset, sort_on: 'created' });
+      const body = await nextPage(offset, () => etsy.getShopListings(shop.id, { limit: 100, offset, sort_on: 'created' }));
+      if (!body) break;
       raw.push(...(body.results || []));
       if ((body.results || []).length < 100) break;
     }

@@ -26,6 +26,7 @@ import {
   competitionLabel,
 } from './src/analyze.js';
 import { erankMetrics } from './src/erank.js';
+import { listingSales, marketSales, mergeReviews, shopWindow } from './src/sales.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -443,6 +444,50 @@ app.get(
       reviews = null;
     }
     res.json({ listing, reviews });
+  })
+);
+
+// Sales signals for a set of listings (the top results of a research page): which are selling now,
+// which sold before, estimated monthly sales and the chance of future sales. One review call per
+// listing, so the browser asks for the top results only (max 48) and the calls are cached.
+app.get(
+  '/api/sales-signals',
+  wrap(async (req, res) => {
+    const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 48);
+    if (!ids.length) return res.status(400).json({ error: 'ids are required', code: 'BAD_REQUEST' });
+    const [detailed, rates] = await Promise.all([etsy.getListingsBatch(ids).catch(() => []), getUsdRates().catch(() => null)]);
+    const byId = new Map(detailed.map((l) => [l.listing_id, normalizeListing(l, { rates })]));
+    const soft = (p) =>
+      p.catch((err) => {
+        if (err.code === 'NOT_CONFIGURED' || err.code === 'AUTH') throw err;
+        return null;
+      });
+    // Etsy's per-listing review endpoint often comes back empty, so each shop's newest reviews are
+    // fetched too and matched by listing_id. One call per shop, shared by its listings.
+    const shopIds = [...new Set([...byId.values()].map((l) => l.shop_id).filter(Boolean))];
+    const shopFeeds = new Map(
+      await Promise.all(shopIds.map(async (sid) => [sid, (await soft(etsy.getShopReviews(sid)))?.results || null]))
+    );
+    const results = await Promise.all(
+      ids.map(async (id) => {
+        const listing = byId.get(id) || { id };
+        const own = await soft(etsy.getListingReviews(id));
+        const feed = shopFeeds.get(listing.shop_id) || null;
+        const failed = !own && !feed;
+        const win = feed ? shopWindow(feed) : { days: Infinity, monthly_sales: null };
+        const reviews = mergeReviews(id, own?.results, feed);
+        // Without the shop feed the listing endpoint alone is all we have: treat its history as complete.
+        return { ...listingSales(listing, reviews, { windowDays: win.days, shopMonthlySales: win.monthly_sales }), id, failed };
+      })
+    );
+    const ok = results.filter((r) => !r.failed);
+    const market = marketSales(ok, [...byId.values()]);
+    res.json({
+      market,
+      listings: results.map(({ times, ...r }) => r),
+      failed: results.length - ok.length,
+      generated_at: new Date().toISOString(),
+    });
   })
 );
 

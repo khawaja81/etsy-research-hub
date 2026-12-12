@@ -4,6 +4,7 @@ import {
 } from '../ui.js';
 import { icons } from '../icons.js';
 import { seoSection } from '../seo-tiles.js';
+import { salesSection, mountSales } from '../sales-signals.js';
 import { loadSialkotCard } from '../sialkot.js';
 
 // Compliance risk = how much extra labeling / safety / regulation the product usually brings.
@@ -266,6 +267,8 @@ function renderResults(out, data, ctx) {
 
     ${seoSection(data.seo, n, data.erank)}
 
+    ${salesSection()}
+
     ${niche?.sialkot ? sialkotCard() : ''}
     ${niche ? rulesCard(`<div class="notice ${RISK[niche.risk][1]}" style="margin-bottom:12px"><div class="icon">🧾</div><div><h3>${esc(niche.name)}: ${RISK[niche.risk][0].toLowerCase()}</h3><p>${esc(niche.note)}</p></div></div>`) : rulesCard()}
 
@@ -280,6 +283,8 @@ function renderResults(out, data, ctx) {
     <p class="muted small">Data: official Etsy Open API v3 · generated ${new Date(data.generated_at).toLocaleString()} · cached for up to 1 hour.</p>`;
 
   loadSialkotCard($('#hm-sialkot', out), q, 'handmade', ctx.alive);
+  mountSales(out, data.listings, ctx);
+
   dataTable($('#hm-table', out), { columns: listingColumns(), rows: data.listings, sortKey: 'rank', sortDir: 'asc', filterKeys: ['title', 'shop_name', 'tags'], csvName: `etsy-handmade-${q.replace(/\W+/g, '-')}.csv`, expand: tagsExpand });
 
   out.addEventListener('click', (e) => {

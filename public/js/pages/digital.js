@@ -4,6 +4,7 @@ import {
 } from '../ui.js';
 import { icons } from '../icons.js';
 import { seoSection } from '../seo-tiles.js';
+import { salesSection, mountSales } from '../sales-signals.js';
 import { loadSialkotCard } from '../sialkot.js';
 import { matchProduct } from './studio.js';
 import { EtsyPolicy } from '../builder/policy.js';
@@ -210,6 +211,8 @@ function renderResults(out, data, ctx) {
 
     ${seoSection(data.seo, n, data.erank)}
 
+    ${salesSection()}
+
     ${risk ? aiPolicyCard(`<div class="notice ${RISK[risk.risk][1]}" style="margin-bottom:12px"><div class="icon">🤖</div><div>
       <h3>${esc(risk.name)}: ${RISK[risk.risk][0].toLowerCase()}</h3><p>${esc(risk.note)}</p></div></div>`) : aiPolicyCard()}
 
@@ -240,6 +243,8 @@ function renderResults(out, data, ctx) {
     <p class="muted small">Data: official Etsy Open API v3 · generated ${new Date(data.generated_at).toLocaleString()} · cached for up to 1 hour.</p>`;
 
   loadSialkotCard($('#dg-sialkot', out), q, 'digital', ctx.alive);
+  mountSales(out, data.listings, ctx);
+
   dataTable($('#dg-table', out), {
     columns: listingColumns(),
     rows: data.listings,

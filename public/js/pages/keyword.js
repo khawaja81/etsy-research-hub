@@ -4,6 +4,7 @@ import {
 } from '../ui.js';
 import { icons } from '../icons.js';
 import { seoSection } from '../seo-tiles.js';
+import { salesSection, mountSales } from '../sales-signals.js';
 
 let categories = null;
 
@@ -182,6 +183,8 @@ function renderResults(out, data, ctx) {
 
     ${seoSection(data.seo, n, data.erank)}
 
+    ${salesSection()}
+
     <div class="grid grid-2">
       <div class="card">
         <div class="card-head"><div><h3>Price distribution</h3><p>${n} listings · ${cur}</p></div></div>
@@ -289,6 +292,8 @@ function renderResults(out, data, ctx) {
     $('#gram-tabs', out).querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
     drawGrams(b.dataset.g);
   });
+
+  mountSales(out, data.listings, ctx);
 
   dataTable($('#kw-table', out), {
     columns: listingColumns(),

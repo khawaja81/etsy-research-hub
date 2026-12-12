@@ -42,6 +42,20 @@ eRank licenses Etsy search data; the Etsy Open API does not expose it. So `src/e
 
 Use these to rank keywords **against each other**. They are modelled comparisons, not measured counts, and the UI labels them that way.
 
+## Sales signals (Keyword, Digital and Handmade research)
+
+Below the keyword metrics, every research page checks the top 24 listings (48 on request) for real order activity. Each Etsy review is left by a buyer after an order, so review dates show **when** a listing sold. `src/sales.js` merges each listing's own reviews with its shop's newest 100 reviews (Etsy's per-listing endpoint often comes back empty), then reports:
+
+| Signal | How |
+|---|---|
+| **Sales status** | *Selling now* (review in the last 30 days), *Sold recently* (30–90 days), *Sold before* (older only), *No sales yet*, or *Not visible* — a very busy shop whose 100-review feed covers under 90 days, so the listing's own orders can't be read (left out of the percentages). |
+| **Est. sales / month & total** | Reviews ÷ review rate (`SALES_REVIEW_RATE`, default 0.10 ≈ 1 in 10 buyers reviews). Monthly = half last-30-day pace + half 90-day pace. |
+| **Trend** | Reviews in the last 90 days vs the 90 before: Rising / Steady / Slowing, or New for listings under 6 months that already sell. |
+| **Future sales chance** (per listing, 0–100) | 40% sales pace, 25% how recent the last sale is, 25% favorites & views per day, 10% trend. *Not visible* listings use engagement + the shop's sales pace. |
+| **Niche sales chance** (0–100) | 40% share of listings selling now, 30% share of listings under 6 months old that sold in the last 3 months, 30% niche trend. Plus a 12-month estimated-sales chart for seasonality. |
+
+Costs one review call per listing plus one per shop (cached like everything else) — about 30–50 calls per research, loaded after the main results.
+
 ---
 
 ## 1) Get an Etsy API key (free)
@@ -96,6 +110,7 @@ Railway detects Node automatically. `railway.json` sets the start command and a 
 | `SESSION_SECRET` | yes | random | Signs login cookies. If unset, everyone is logged out whenever the server restarts |
 | `DATA_DIR` | no | `./data` | Where `users.json` (accounts, scrypt-hashed passwords) is stored. Point it at a Railway volume |
 | `ETSY_QPS` | no | `4` | Max Etsy requests per second |
+| `SALES_REVIEW_RATE` | no | `0.1` | Share of orders assumed to get a review, used to turn reviews into estimated sales |
 | `CACHE_TTL_MINUTES` | no | `60` | Etsy responses are cached in memory to save your daily quota. Capped at 360 (Etsy API terms: listing data ≤ 6 hours old) |
 | `GEMINI_API_KEY` | no | — | **Free** AI writer for the Listing Builder (Google AI Studio key, no card). Free tier has daily limits; Google may use free-tier prompts to improve its products |
 | `GEMINI_MODEL` | no | `gemini-3.8-flash` | Gemini model; falls back to `gemini-2.5-flash` if unavailable or rate-limited |

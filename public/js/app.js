@@ -23,6 +23,7 @@ import * as aiMaker from './pages/ai-maker.js';
 import * as oneShop from './pages/one-shop.js';
 import * as finder from './pages/finder.js';
 import * as myShop from './pages/my-shop.js';
+import * as aiDetect from './pages/ai-detect.js';
 
 // Who is logged in (the server redirects to /login when nobody is).
 const { user } = await api('/api/auth/me');
@@ -55,6 +56,7 @@ const NAV = [
     items: [
       { path: '/listing', label: 'Listing Analyzer', icon: 'listing', page: listing },
       { path: '/shop', label: 'Shop Analyzer', icon: 'shop', page: shop },
+      { path: '/ai-detect', label: 'AI Image Checker', icon: 'shield', page: aiDetect },
     ],
   },
   {

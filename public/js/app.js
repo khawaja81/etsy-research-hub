@@ -24,6 +24,7 @@ import * as oneShop from './pages/one-shop.js';
 import * as finder from './pages/finder.js';
 import * as myShop from './pages/my-shop.js';
 import * as aiDetect from './pages/ai-detect.js';
+import * as video from './pages/video.js';
 
 // Who is logged in (the server redirects to /login when nobody is).
 const { user } = await api('/api/auth/me');
@@ -37,6 +38,7 @@ const NAV = [
       { path: '/builder', label: 'Listing Builder', icon: 'sparkle', page: builder },
       { path: '/studio', label: 'Design Studio', icon: 'brush', page: studio },
       { path: '/ai-maker', label: 'AI Product Maker', icon: 'sparkle', page: aiMaker },
+      { path: '/video', label: 'Listing Video Maker', icon: 'video', page: video },
       { path: '/policy', label: 'Policy Checker', icon: 'shield', page: policyCheck },
     ],
   },

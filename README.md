@@ -21,6 +21,8 @@ An Etsy research website: keyword research, keyword ideas, competitor listing & 
 | **Winner Finder** | Scans built-in Sialkot / handmade / digital / seasonal ideas (or your own list) in one click and ranks them by a "win score" for a new shop, with estimated monthly searches and KD per idea; drills into easier long-tail sub-niches | Yes |
 | **AI Product Maker** | Seller's idea → AI drafts the words of a printable → seller edits → print-ready PDF, with Etsy AI-policy guard rails (banned types refused, edit meter, disclosure text, creation record) | No (AI key optional — a copy-prompt mode works with any AI chat) |
 | **Design Studio** | 66 printable templates (incl. Etsy bestsellers: savings challenges, word searches, shower games, tracing worksheets, wall art in all frame sizes, finance / reading / travel / baby trackers, planner stickers, year calendars, classroom cards) with a Canva-style editor: element library (original graphics, frames, dividers), text styles, uploads, page backgrounds, pages & layers panels, drag / resize / rotate with snap guides, keyboard shortcuts, 23 looks, 32 open-license fonts, page decorations. Export print-ready PDF or 300 DPI PNG/JPG. Optional **Claude assistant** drafts the words of the text fields from the seller's own direction (Etsy-banned content and fact-based templates refused; disclosure tracked). **Research autopilot:** one click ranks all templates by live Etsy data + season ("Deep scan" also finds the best narrower niche inside each template — about 7 Etsy calls per template, saved in the browser); every template gets an automatic research card (verdict, price to charge, season, how to sell, easier niches checked for real digital demand) and **Write my listing automatically** fills and runs the Listing Builder | Research: yes. Claude assistant: `ANTHROPIC_API_KEY`, or the free copy-prompt mode with claude.ai |
+| **Listing Video Maker** | Drop your own product photos in and get a captioned listing video. Each photo is measured in the browser (sharpness, exposure, contrast, background, resolution, where the product sits in the frame) with a quality score and fix-it notes; the shot type is guessed (studio / close-up / in use / making it / packaging) and captions are written around quality, how the piece is made, or gift use. **Photo set match** scores how well the whole set agrees on colour, white balance, exposure, contrast and crop, then corrects every photo to one reference. **Etsy policy gate** runs the AI Image Checker on each photo and the shop's policy rules on every on-screen line, and refuses to record while an AI-generated image is carrying a handmade or "real photo" claim or has no AI disclosure. Ken Burns move, crossfades, title card, disclosure card, spec card, shop and price chips, three looks, square / vertical / wide, length checked against Etsy's 5–15s rule | No |
+| **AI Image Checker** | Drop an image to estimate how likely it is AI-generated: EXIF, generator tags, Content Credentials plus pixel forensics (sensor noise, demosaicing, compression, upsampling) — all in the browser | No |
 | **Digital + Handmade Shop** | Guide to selling both from one Etsy shop | No |
 | **Saved Keywords** | Your shortlist with estimated monthly searches, CTR and KD, notes, refresh and CSV export (saved in the browser) | Only for refresh |
 
@@ -156,6 +158,10 @@ src/auth.js          Login, sign up, sessions and admin user management
 src/fx.js            Currency conversion to USD (open.er-api.com, cached 12h)
 src/listing-ai.js    Optional Claude writer for the Listing Builder (aggregate market data only)
 public/js/builder/   Etsy policy rules & checker, listing generator, shared builder helpers
+public/js/video-maker.js  Photo analysis, caption script, canvas renderer and MediaRecorder encoding
+public/js/photo-set.js    Set consistency report and colour / exposure matching across photos
+public/js/listing-guard.js  Etsy policy gate for the video: AI disclosure and claim checks
+public/js/ai-detect.js    In-browser AI-image forensics (metadata + pixel statistics)
 public/              Front-end (vanilla JS single-page app, no build step)
 ```
 
@@ -177,3 +183,30 @@ public/              Front-end (vanilla JS single-page app, no build step)
 3. **Bulk:** ek line mein ek product likhein (`product | search keyword | keywords | ...`) → **Research & write all**. Sab listings ek saath ban jayengi; **Save all** ya **Export CSV**.
 4. Score 100 ke qareeb ho; red/yellow items ho to **Auto-fix**. Phir **Copy** kar ke Etsy mein khud paste karein.
 5. **Free AI writer:** aistudio.google.com/apikey se Google account se free key banayein aur `.env` mein `GEMINI_API_KEY=...` daal kar server restart karein (optional). Tool aap ki shop mein login nahi karta aur kuch post nahi karta — is liye account safe hai.
+
+**Listing Video Maker (apni images se video):**
+
+1. Sidebar mein **Create → Listing Video Maker** kholein.
+2. Apne product ki 3–8 photos drag kar ke drop karein. Har photo browser mein hi check hoti hai — sharpness, roshni, contrast, background aur resolution — aur **Photo quality %** ke saath batata hai kis photo ko theek karna chahiye.
+3. **Product** box mein naam, material, "Made in", shop name aur price likhein. Spec card ke teen points (size, material, shipping) bhi likh sakte hain.
+4. Har scene ka **Shot type** (studio / close-up / banate hue / use mein / packing) select karein — caption usi hisaab se likha jata hai. **Caption angle** se tay karein ke video quality dikhaye, banane ka tareeqa (production) dikhaye, ya gift wala angle le. Caption khud bhi edit kar sakte hain, ya **Rewrite captions** dabayen.
+5. **Format** chunein (Square = Etsy listing video, Vertical = Reels/TikTok/Pinterest), phir **Preview** dekh kar **Build video** dabayen. Recording asli waqt mein hoti hai, is liye tab saamne rakhein.
+6. Etsy sirf **5–15 second** ka video leta hai — page khud length check kar ke batata hai. Download MP4 aaye to seedha Etsy pe upload karein; agar browser WebM deta hai to pehle CapCut/VLC se MP4 bana lein (Instagram/TikTok/Pinterest WebM bhi le lete hain).
+7. Koi photo upload nahi hoti aur koi API call nahi hoti — sab kuch aap ke browser mein hota hai.
+
+**Photo set match (sab images ka color/quality barabar karna):**
+
+1. Jab 2 ya zyada photos ho, **Photo set match** card khul jata hai: poore set ka **consistency %** aur har photo ke liye exposure, white balance, saturation aur contrast ka farq dikhta hai.
+2. Reference chunein — "set median" (sab se safe) ya koi ek photo (**Use as reference** button).
+3. **Match all photos** dabayen: white balance, exposure (gamma se, is liye highlights nahi jalte), contrast aur saturation sab photos par barabar ho jata hai. Aap ki asli files waise hi rehti hain; **Undo match** se wapas aa jata hai.
+4. **Download matched photos** se theek ki hui JPEG files mil jati hain — wahi Etsy pe listing images ke taur pe bhi lagayen taake poora strip ek shoot jaisa lage.
+5. Agar sizes mukhtalif hain to page batata hai — sab 2000×2000 pe export karna behtar hai.
+
+**Etsy policy gate (AI aur galat claims se bachao):**
+
+1. Har photo pe wahi AI check chalta hai jo **AI Image Checker** mein hai, aur scene pe badge lagta hai (Likely AI / Leaning AI / Unclear / Camera-like).
+2. Agar koi photo AI-generated nikle to: captions apne aap "handmade/by hand" wali lines chhod kar honest lines pe chali jati hain, aur **AI disclosure card** on ho jata hai.
+3. **Etsy policy check** card har on-screen line (title card, captions, spec card, closing line) check karta hai — handmade claims, "real photo / unedited / no AI" jaise claims, trademark names, medical claims, email/link/phone, resale wording, dropship/factory wording, "vintage".
+4. Jab tak koi **error** hai, **Build video** band rehta hai. Har error ke saath ek button hota hai jo wo lafz nikaal deta hai ya disclosure laga deta hai.
+5. **Yaad rahe:** disclosure sirf video mein kaafi nahi — wahi line listing description aur Etsy ke "how it's made" fields mein bhi likhni hai.
+6. Is tool mein AI image ko "insaani" dikhane wala (fake grain/noise) option **nahi** hai. Color/exposure match karna normal editing hai, lekin detector ko dhoka dene wala kaam Etsy ki deception policy ke khilaf hai aur usi se shop band hoti hai. Etsy AI ko mana nahi karta — chhupane ko mana karta hai.

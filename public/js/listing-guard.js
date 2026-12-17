@@ -34,6 +34,22 @@ export const PHOTO_CLAIMS = [
 /** Claims that only hold if a human really made each one. */
 export const UNIQUE_CLAIMS = ['no two are identical', 'no two come out identical', 'one of a kind', 'one-of-a-kind', 'each one is unique', 'made one at a time'];
 
+/** Discount / urgency wording. Allowed only when the listing really runs that offer. */
+export const PROMO_TERMS = [
+  'free shipping', 'ships free', 'sale', 'on sale', 'discount', 'discount code', 'coupon', 'coupon code',
+  'promo code', 'half price', 'buy one get one', 'bogo', 'clearance', 'today only', 'last chance',
+  'hurry', 'while stocks last', 'limited stock', 'only a few left', 'ends tonight',
+];
+
+/** Anything that promises a delivery speed the listing's own settings must back up. */
+const SHIPPING_PROMISE = /\b(same[- ]day|next[- ]day|overnight|24\s*h(ou)?rs?|\d+\s*[-–]?\s*\d*\s*(business\s+)?(day|days|week|weeks)\b[^.]{0,20}(ship|deliver|arriv|dispatch)|(ship|deliver|arriv|dispatch)\w*[^.]{0,20}\b\d+\s*[-–]?\s*\d*\s*(business\s+)?(day|days|week|weeks))\b/i;
+
+/** Money on screen — fine, but it has to equal the listing price. */
+const PRICE_RE = /(^|\s)(?:[$£€₹]|rs\.?|pkr|usd|gbp|eur)\s?\d/i;
+
+export const ETSY_MIN_SECONDS = 5;
+export const ETSY_MAX_SECONDS = 15;
+
 export const AI_SCORE_LEAN = 55;   // the AI Image Checker's "leaning AI-generated" band
 export const AI_SCORE_WATCH = 45;  // inconclusive, but worth a word
 
@@ -72,12 +88,16 @@ function negated(text, term) {
  */
 export function videoText(info, scenes) {
   const parts = [['Title card', info.product || '', { k: 'product' }]];
+  // the chips are burned into every frame, so they are checked even when the
+  // closing card is switched off
+  if (info.shop) parts.push(['Shop chip', info.shop, { k: 'shop' }]);
+  if (info.price) parts.push(['Price chip', info.price, { k: 'price' }]);
   let n = 0;
   (scenes || []).forEach((s) => {
     if ((s.kind === 'shot' || s.kind === 'note') && s.caption) parts.push([`Caption ${++n}`, s.caption, { k: 'caption', id: s.shot && s.shot.id, note: s.kind === 'note' }]);
     if (s.kind === 'specs') (s.specs || []).forEach((t, k) => parts.push([`Spec ${k + 1}`, t, { k: 'spec', i: k }]));
     if (s.kind === 'outro') {
-      if (s.title) parts.push(['Closing card', s.title, { k: 'shop' }]);
+      if (s.title && s.title !== info.shop) parts.push(['Closing card', s.title, { k: 'shop' }]);
       if (s.sub) parts.push(['Closing line', s.sub, { k: 'cta' }]);
     }
   });
@@ -89,7 +109,7 @@ export function videoText(info, scenes) {
  * The gate. Returns { issues, blocked, aiShots, disclosureNeeded, disclosure }.
  * `blocked` is true when there is at least one error — the page refuses to record then.
  */
-export function guardVideo({ shots = [], info = {}, scenes = [], itemType = 'handmade', disclosed = false }) {
+export function guardVideo({ shots = [], info = {}, scenes = [], itemType = 'handmade', disclosed = false, seconds = null, forEtsy = true, confirmedReal = false }) {
   const issues = [];
   const aiShots = shots.filter((s) => s.ai && s.ai.aiScore >= AI_SCORE_LEAN);
   const greyShots = shots.filter((s) => s.ai && s.ai.aiScore >= AI_SCORE_WATCH && s.ai.aiScore < AI_SCORE_LEAN);
@@ -121,6 +141,16 @@ export function guardVideo({ shots = [], info = {}, scenes = [], itemType = 'han
       else if (itemType === 'pod')
         issues.push(issue('error', `${field} says "${term}" on a print-on-demand item. Etsy counts that as misleading — say "designed by me, printed by my production partner".`, cut(term)));
     }
+    // claims the video cannot keep on its own — they have to match the live listing
+    for (const term of findTerms(t, PROMO_TERMS)) {
+      if (negated(t, term)) continue;
+      issues.push(issue('warn', `${field} says "${term}". A video is saved once and the offer is not: only put this on screen while the listing really runs it, and take the video down when it ends. Etsy treats a stale discount or urgency claim as misleading.`, cut(term)));
+    }
+    if (SHIPPING_PROMISE.test(t))
+      issues.push(issue('warn', `${field} promises a delivery or processing time. It must match the processing time and delivery estimate set on the listing — buyers hold you to what the video said.`));
+    if (field !== 'Price chip' && PRICE_RE.test(t))
+      issues.push(issue('warn', `${field} shows a price. If it ever differs from the live listing price it reads as misleading, and a video is easy to forget when you reprice.`));
+
     if (aiPresent) {
       for (const term of findTerms(t, PHOTO_CLAIMS))
         issues.push(issue('error', `${field} claims "${term}" over an image that reads as AI-generated. That is a direct false statement about the photo.`, cut(term)));
@@ -146,11 +176,25 @@ export function guardVideo({ shots = [], info = {}, scenes = [], itemType = 'han
   if (disclosureNeeded)
     issues.push(issue('error', 'An AI-generated photo is in the video with no AI disclosure. Add the disclosure card, or take the photo out.', { type: 'disclose' }));
 
-  // 4. the mockup rule — worth saying whenever AI is in the set
-  if (aiPresent)
-    issues.push(issue('info', 'Etsy also requires the images to show the actual item the buyer receives. An AI render that looks better than the real product counts as a misleading mockup even when AI use is disclosed.'));
+  // 4. the mockup rule — the one thing no checker can measure for you
+  if (aiPresent && !confirmedReal)
+    issues.push(issue('error', 'Etsy requires the images to show the actual item the buyer receives. An AI render that flatters the real product is a misleading mockup even when AI use is disclosed — confirm these photos show what ships.', { type: 'confirmReal' }));
+  else if (aiPresent)
+    issues.push(issue('info', 'You confirmed these photos show what ships. Keep your source files and drafts — Etsy can ask you to show how the item was made.'));
 
-  if (!shots.length) issues.push(issue('info', 'Add photos and the policy check runs on every caption and card.'));
+  // 5. the hard limits of an Etsy listing video
+  if (forEtsy && seconds != null) {
+    if (seconds > ETSY_MAX_SECONDS)
+      issues.push(issue('error', `The video is ${seconds.toFixed(1)}s. An Etsy listing video has to be ${ETSY_MIN_SECONDS}–${ETSY_MAX_SECONDS} seconds — drop a photo or shorten each one.`));
+    else if (seconds < ETSY_MIN_SECONDS)
+      issues.push(issue('error', `The video is ${seconds.toFixed(1)}s. An Etsy listing video has to be at least ${ETSY_MIN_SECONDS} seconds — add a photo or lengthen each one.`));
+  }
+  if (info.price)
+    issues.push(issue('info', `The price chip shows "${info.price}" on every frame. It has to equal the live listing price — rebuild the video whenever you reprice, or clear the chip and let the listing carry the price.`));
+  if (forEtsy)
+    issues.push(issue('info', 'Etsy plays listing videos without sound and loops them, so everything the buyer needs is on screen. One video per listing, and it must show the item being sold — not a mood reel.'));
+
+  if (!shots.length) issues.push(issue('info', 'Add photos and the policy check runs on every caption, card and chip.'));
 
   return {
     issues,

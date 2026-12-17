@@ -26,6 +26,7 @@ const DEFAULTS = {
   specs: ['', '', ''],
   preset: 'square', style: 'clean', focus: 'quality', shotDur: 2.6, intro: true, outro: true,
   itemType: 'handmade', disclose: false, disclosureText: '', matchRef: '',
+  forEtsy: true, confirmReal: false,
 };
 
 let shots = [];
@@ -137,6 +138,7 @@ export async function render(view) {
           <div class="row" style="gap:16px;flex-wrap:wrap">
             <label class="row" style="gap:6px"><input type="checkbox" data-k="intro" ${v.intro ? 'checked' : ''}> <span>Title card at the start</span></label>
             <label class="row" style="gap:6px"><input type="checkbox" data-k="outro" ${v.outro ? 'checked' : ''}> <span>Shop card at the end</span></label>
+            <label class="row" style="gap:6px" title="Turn off only if this video is for Instagram, TikTok or Pinterest instead of an Etsy listing"><input type="checkbox" data-k="forEtsy" ${v.forEtsy ? 'checked' : ''}> <span>This is for an Etsy listing</span></label>
             <button class="btn ghost sm" id="v-rewrite" type="button">Rewrite captions</button>
           </div>
           <div id="v-length" class="muted small"></div>
@@ -214,10 +216,23 @@ export async function render(view) {
       intro: v.intro,
       outro: v.outro,
       aiSafe: anyAi(),
+      itemType: v.itemType,
       disclosure: v.disclose && anyAi() ? disclosureText() : '',
     });
 
-  const guard = () => guardVideo({ shots, info: info(), scenes: scenes(), itemType: v.itemType, disclosed: v.disclose && anyAi() && saysAi(disclosureText()) });
+  const guard = () => {
+    const sc = scenes();
+    return guardVideo({
+      shots,
+      info: info(),
+      scenes: sc,
+      itemType: v.itemType,
+      disclosed: v.disclose && anyAi() && saysAi(disclosureText()),
+      seconds: shots.length ? totalDuration(sc) : null,
+      forEtsy: v.forEtsy,
+      confirmedReal: v.confirmReal,
+    });
+  };
 
   let report = null; // photo-set report, recomputed on every paint
 
@@ -292,7 +307,10 @@ export async function render(view) {
         return `<div class="row" style="align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid rgba(128,128,128,.15)">
           <span style="color:${c};font-weight:700;min-width:14px">${glyph}</span>
           <div style="flex:1">${esc(is.message)}</div>
-          ${is.fix ? `<button class="btn ghost xs" data-fix="${k}" style="white-space:nowrap">${is.fix.type === 'disclose' ? 'Add disclosure' : `Remove “${esc(is.fix.term)}”`}</button>` : ''}
+          ${is.fix ? `<button class="btn ghost xs" data-fix="${k}" style="white-space:nowrap">${
+            is.fix.type === 'disclose' ? 'Add disclosure'
+            : is.fix.type === 'confirmReal' ? 'Yes — this is what ships'
+            : `Remove “${esc(is.fix.term)}”`}</button>` : ''}
         </div>`;
       }).join('')}</div>` : '<p class="muted small" style="margin:10px 0 0">Nothing to flag.</p>'}`;
     const btn = $('#v-build', view);
@@ -337,8 +355,8 @@ export async function render(view) {
   };
 
   function rewrite() {
-    const aiSafe = anyAi();
-    shots.forEach((s, i) => { s.caption = captionFor(s, info(), v.focus, i, { aiSafe }); });
+    const opts = { aiSafe: anyAi(), itemType: v.itemType };
+    shots.forEach((s, i) => { s.caption = captionFor(s, info(), v.focus, i, opts); });
     refresh();
   }
 
@@ -350,6 +368,7 @@ export async function render(view) {
     $('#v-shots', view).innerHTML = '<p class="muted small" style="margin:0">Reading photos…</p>';
     const errs = [];
     const wasAi = anyAi();
+    v.confirmReal = false; // new photos, so the "this is what ships" confirmation starts again
     for (const f of list) {
       try {
         const s = analyzeShot(await loadShot(f));
@@ -361,7 +380,7 @@ export async function render(view) {
         } catch {
           s.ai = null;
         }
-        s.caption = captionFor(s, info(), v.focus, shots.length, { aiSafe: anyAi() || s.aiLikely });
+        s.caption = captionFor(s, info(), v.focus, shots.length, { aiSafe: anyAi() || s.aiLikely, itemType: v.itemType });
         shots.push(s);
       } catch (err) {
         errs.push(`${f.name}: ${err.message}`);
@@ -374,8 +393,7 @@ export async function render(view) {
         v.disclose = true;
         save();
       }
-      const aiSafe = true;
-      shots.forEach((s, i) => { s.caption = captionFor(s, info(), v.focus, i, { aiSafe }); });
+      shots.forEach((s, i) => { s.caption = captionFor(s, info(), v.focus, i, { aiSafe: true, itemType: v.itemType }); });
       toast('AI-generated photo found — captions reset and disclosure turned on');
     }
     refresh();
@@ -389,6 +407,11 @@ export async function render(view) {
     if (fix.type === 'disclose') {
       v.disclose = true;
       if (!saysAi(disclosureText())) v.disclosureText = DISCLOSURES[v.itemType] || DISCLOSURES.other;
+      save();
+      return refresh();
+    }
+    if (fix.type === 'confirmReal') {
+      v.confirmReal = true;
       save();
       return refresh();
     }
@@ -505,7 +528,7 @@ export async function render(view) {
     const s = shots.find((x) => x.id === card.dataset.shot);
     if (!s) return;
     s.role = e.target.value;
-    s.caption = captionFor(s, info(), v.focus, shots.indexOf(s), { aiSafe: anyAi() });
+    s.caption = captionFor(s, info(), v.focus, shots.indexOf(s), { aiSafe: anyAi(), itemType: v.itemType });
     refresh();
   });
 

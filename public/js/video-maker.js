@@ -212,8 +212,10 @@ const LINES = {
 };
 
 /*
- * Used instead of the pools above when a photo reads as AI-generated: nothing in
- * here claims the image is a photograph or that the piece was made by hand.
+ * Safe pools. The pools above all talk about hand work, so they only fit an item
+ * the seller really makes. These are used instead whenever that claim would not
+ * be true: AI_SAFE when a photo reads as AI-generated, DESIGN_SAFE for digital
+ * files and print on demand, STOCK_SAFE for supplies and resold items.
  */
 const AI_SAFE = {
   studio: ['Designed with AI tools, finished by me', 'The design exactly as you receive it', 'Print-ready and checked by me'],
@@ -223,16 +225,38 @@ const AI_SAFE = {
   packaging: ['Packed and posted by me', '{ship}', 'Gift-ready'],
 };
 
+const DESIGN_SAFE = {
+  studio: ['The design exactly as you receive it', 'Print-ready and checked by me', 'Designed in my own shop'],
+  closeup: ['A closer look at the design', 'Every element placed by me', 'Detail from the artwork'],
+  lifestyle: ['How it looks once printed', 'Framed and on the wall', 'Where it ends up'],
+  process: ['Drafted, edited and finished by me', 'Reworked until it was right', 'Several passes before it ships'],
+  packaging: ['{ship}', 'Ready the moment you order', 'Gift-ready'],
+};
+
+const STOCK_SAFE = {
+  studio: ['{product}, photographed in my shop', 'Exactly what ships to you', 'Checked before it goes out'],
+  closeup: ['A closer look', 'The detail up close', 'Worth a second look'],
+  lifestyle: ['How it looks in use', 'Ready for your project', 'Where it ends up'],
+  process: ['Sorted and checked by me', 'Picked over before it ships', 'Nothing goes out unchecked'],
+  packaging: ['Packed and posted by me', '{ship}', 'Wrapped so it arrives safe'],
+};
+
+/** Which pool fits this item: hand-work lines only when that claim is true. */
+export function poolFor(shot, { aiSafe = false, itemType = 'handmade', focusKey = 'quality' } = {}) {
+  if (aiSafe || shot.aiLikely) return AI_SAFE[shot.role] || AI_SAFE.studio;
+  if (itemType === 'digital' || itemType === 'pod') return DESIGN_SAFE[shot.role] || DESIGN_SAFE.studio;
+  if (itemType === 'supply-resell') return STOCK_SAFE[shot.role] || STOCK_SAFE.studio;
+  return (LINES[focusKey] || LINES.quality)[shot.role] || LINES.quality.studio;
+}
+
 /**
- * Suggests a caption for one shot. Pass aiSafe (or flag the shot with aiLikely)
- * and no caption will claim the piece was made by hand — if one photo in the set
- * is AI-generated, the whole listing's "handmade" framing is in question, so the
+ * Suggests a caption for one shot. No caption claims the piece was made by hand
+ * unless that is true for this item type — and if one photo in the set is
+ * AI-generated, the whole listing's "handmade" framing is in question, so the
  * safe pool is used for every shot.
  */
-export function captionFor(shot, info, focusKey, i, { aiSafe = false } = {}) {
-  const pool = aiSafe || shot.aiLikely
-    ? AI_SAFE[shot.role] || AI_SAFE.studio
-    : (LINES[focusKey] || LINES.quality)[shot.role] || LINES.quality.studio;
+export function captionFor(shot, info, focusKey, i, { aiSafe = false, itemType = 'handmade' } = {}) {
+  const pool = poolFor(shot, { aiSafe, itemType, focusKey });
   return fill(pool[i % pool.length], info);
 }
 
@@ -247,7 +271,8 @@ export function buildScript(shots, info, opts) {
     scenes.push({ kind: 'intro', shot: shots[0], dur: Math.max(1.6, dur * 0.8), title: info.product || 'Handmade', sub: [info.material, info.place && `Made in ${info.place}`].filter(Boolean).join(' · ') });
   }
   const aiSafe = !!opts.aiSafe || shots.some((s) => s.aiLikely);
-  shots.forEach((s, i) => scenes.push({ kind: 'shot', shot: s, dur, caption: s.caption ?? captionFor(s, info, opts.focus, i, { aiSafe }) }));
+  const itemType = opts.itemType || 'handmade';
+  shots.forEach((s, i) => scenes.push({ kind: 'shot', shot: s, dur, caption: s.caption ?? captionFor(s, info, opts.focus, i, { aiSafe, itemType }) }));
   // AI disclosure card, shown early so nobody misses it
   if (opts.disclosure) {
     const at = opts.intro !== false ? 1 : 0;

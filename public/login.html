@@ -9,6 +9,13 @@
   <script>
     try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
   </script>
+  <meta name="theme-color" content="#f1641e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Etsy Hub" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
@@ -42,5 +49,6 @@
     </div>
   </main>
   <script type="module" src="/js/login.js"></script>
+  <script type="module" src="/js/pwa.js"></script>
 </body>
 </html>

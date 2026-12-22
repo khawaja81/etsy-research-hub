@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Etsy Hub</string>
+    <string name="title_activity_main">Etsy Hub</string>
+    <string name="package_name">com.etsyresearchhub.app</string>
+    <string name="custom_url_scheme">com.etsyresearchhub.app</string>
+</resources>

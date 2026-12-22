@@ -174,11 +174,17 @@ const publicUser = (u) => ({
 const bad = (res, status, error, code = 'BAD_REQUEST') => res.status(status).json({ error, code });
 
 // Paths reachable without logging in.
-const OPEN_PATHS = new Set(['/healthz', '/login', '/login.html', '/js/login.js', '/css/styles.css']);
+const OPEN_PATHS = new Set([
+  '/healthz', '/login', '/login.html', '/js/login.js', '/css/styles.css',
+  // App-install files: needed on the login screen too, and they carry no data.
+  '/manifest.webmanifest', '/sw.js', '/js/pwa.js',
+]);
+const OPEN_PREFIXES = ['/icons/'];
 const OPEN_API = new Set(['/api/auth/login', '/api/auth/signup', '/api/auth/config', '/api/auth/me', '/api/auth/logout']);
 
 export function requireLogin(req, res, next) {
   if (OPEN_PATHS.has(req.path) || OPEN_API.has(req.path)) return next();
+  if (OPEN_PREFIXES.some((p) => req.path.startsWith(p))) return next();
   const user = currentUser(req);
   if (user) {
     req.user = user;

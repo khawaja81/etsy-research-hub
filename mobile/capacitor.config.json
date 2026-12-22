@@ -1,0 +1,13 @@
+{
+  "appId": "com.etsyresearchhub.app",
+  "appName": "Etsy Hub",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "url": "https://REPLACE-WITH-YOUR-RENDER-URL.onrender.com",
+    "cleartext": false,
+    "androidScheme": "https"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "etsy-research-hub-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android shell (Capacitor) for Etsy Research Hub.",
+  "scripts": {
+    "sync": "cap sync android",
+    "open": "cap open android",
+    "apk:debug": "cd android && gradlew.bat assembleDebug",
+    "apk:release": "cd android && gradlew.bat assembleRelease"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  }
+}
